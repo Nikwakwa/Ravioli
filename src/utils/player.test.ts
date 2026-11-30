@@ -62,6 +62,7 @@ describe('player utility & data management', () => {
     mockLocalStorage.setItem('ravioli:v1:notification_prefs', '{"enabled":true}');
     mockLocalStorage.setItem('ravioli:v1:notifications_enabled', 'true');
     mockLocalStorage.setItem('ravioli:v1:push_endpoint', 'https://fcm.googleapis.com/fcm/send/abc');
+    mockLocalStorage.setItem('ravioli:v1:push_sub_cache', '{"endpoint":"https://fcm.googleapis.com/fcm/send/abc"}');
     mockLocalStorage.setItem('unrelated_app_setting', 'keep_me');
 
     resetAllGameData();
@@ -73,6 +74,9 @@ describe('player utility & data management', () => {
     expect(mockLocalStorage.getItem('ravioli:v1:notification_prefs')).toBe('{"enabled":true}');
     expect(mockLocalStorage.getItem('ravioli:v1:notifications_enabled')).toBe('true');
     expect(mockLocalStorage.getItem('ravioli:v1:push_endpoint')).toBe('https://fcm.googleapis.com/fcm/send/abc');
+    expect(mockLocalStorage.getItem('ravioli:v1:push_sub_cache')).toBe(
+      '{"endpoint":"https://fcm.googleapis.com/fcm/send/abc"}',
+    );
     expect(mockLocalStorage.getItem('unrelated_app_setting')).toBe('keep_me');
   });
 

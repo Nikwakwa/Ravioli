@@ -171,6 +171,28 @@ export function saveAlertedMap(map: AlertedMap): void {
 }
 
 /**
+ * Reconciles a saved `AlertedMap` against Oli's live stats so healthy needs (>= 25)
+ * never stay marked as already-alerted, and needs between 6–24 re-arm critical alerts.
+ */
+export function reconcileAlertedWithStats(stats: CatStats, alerted: Partial<AlertedMap>): AlertedMap {
+  const out: AlertedMap = { ...DEFAULT_ALERTED };
+  for (const key of STAT_KEYS) {
+    const val = Math.round(stats[key]);
+    const prev = alerted[key];
+    if (val >= NEED_THRESHOLD) {
+      out[key] = 'none';
+    } else if (val > CRITICAL_THRESHOLD && prev === 'critical') {
+      out[key] = 'low';
+    } else if (prev === 'low' || prev === 'critical') {
+      out[key] = prev;
+    } else {
+      out[key] = 'none';
+    }
+  }
+  return out;
+}
+
+/**
  * Pure threshold-crossing detector.
  * Compares current `stats` against the previously alerted levels (`prevAlerted`),
  * filtering emitted alerts by `prefs` (if provided) so the user only receives
@@ -232,6 +254,8 @@ export function evaluateStatThresholds(
           tone: 'warn',
         });
       }
+    } else if (prev === 'critical') {
+      nextAlerted[key] = 'low';
     }
   }
 
@@ -291,23 +315,38 @@ export function getNotificationAssetUrls(customBaseUrl?: string): { icon: string
 }
 
 /** Sends an OS/browser notification via the Service Worker (PWA) or Notification constructor. */
-export async function sendSystemNotification(title: string, body: string, tag = 'oli-alert'): Promise<void> {
+export async function sendSystemNotification(title: string, body: string, tag = 'oli-alert'): Promise<boolean> {
   const prefs = loadNotificationPrefs();
-  if (!prefs.enabled) return;
+  if (!prefs.enabled) return false;
   const { icon, badge } = getNotificationAssetUrls();
+  const safeTag = tag.trim() || 'oli-alert';
 
   try {
     if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg && 'showNotification' in reg) {
+      let reg = await navigator.serviceWorker.getRegistration();
+      if (!reg?.active) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          reg =
+            (await Promise.race([
+              navigator.serviceWorker.ready,
+              new Promise<undefined>((resolve) => {
+                timer = setTimeout(() => resolve(undefined), 1500);
+              }),
+            ])) ?? reg;
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      }
+      if (reg?.active && 'showNotification' in reg) {
         await reg.showNotification(title, {
           body,
-          tag,
+          tag: safeTag,
           icon,
           badge,
           renotify: true,
         } as NotificationOptions);
-        return;
+        return true;
       }
     }
   } catch {
@@ -317,7 +356,7 @@ export async function sendSystemNotification(title: string, body: string, tag = 
   try {
     const n = new Notification(title, {
       body,
-      tag,
+      tag: safeTag,
       icon,
       badge,
     } as NotificationOptions);
@@ -325,7 +364,8 @@ export async function sendSystemNotification(title: string, body: string, tag = 
       window.focus();
       n.close();
     };
+    return true;
   } catch {
-    // Ignore on restricted environments
+    return false;
   }
 }

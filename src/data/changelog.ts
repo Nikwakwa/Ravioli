@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.1',
+    date: '2026-11-30',
+    title: 'Notification Fixes 🔔',
+    changes: [
+      'Fixed background alerts stopping after app updates or expired phone push subscriptions.',
+      'Care actions now save to background alerts right away even if you close the app immediately.',
+    ],
+  },
+  {
     version: 'v1.7.0',
     date: '2026-11-28',
     title: 'Cozy Room Customization 🪴✨',

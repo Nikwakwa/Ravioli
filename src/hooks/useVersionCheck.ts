@@ -78,6 +78,7 @@ export function useVersionCheck() {
   const applyUpdate = useCallback(async () => {
     setReloading(true);
     try {
+      let keptActivePushSw = false;
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
         await Promise.all(
@@ -91,6 +92,7 @@ export function useVersionCheck() {
               hasPush = false;
             }
             if (hasPush) {
+              keptActivePushSw = true;
               await r.update().catch(() => undefined);
               r.waiting?.postMessage({ type: 'SKIP_WAITING' });
             } else {
@@ -101,7 +103,13 @@ export function useVersionCheck() {
       }
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        // Never delete Workbox's active precache while keeping the push Service Worker alive
+        // (Workbox's cleanupOutdatedCaches() rotates revisions safely without wiping push-sw.js/icons).
+        await Promise.all(
+          keys
+            .filter((k) => !keptActivePushSw || !k.startsWith('workbox-precache'))
+            .map((k) => caches.delete(k)),
+        );
       }
     } catch {
       /* ignore */

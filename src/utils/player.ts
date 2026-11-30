@@ -56,6 +56,7 @@ const PRESERVED_ON_RESET = new Set([
   'ravioli:v1:notification_prefs',
   'ravioli:v1:notifications_enabled',
   'ravioli:v1:push_endpoint',
+  'ravioli:v1:push_sub_cache',
 ]);
 
 /** Clears all Ravioli game progress from localStorage while keeping device alert preferences intact. */

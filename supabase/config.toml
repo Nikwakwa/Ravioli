@@ -1,0 +1,6 @@
+# Supabase Edge Function configuration for Ravioli
+# send-push verifies PUSH_CRON_SECRET / SUPABASE_SERVICE_ROLE_KEY directly via constant-time SHA-256 comparison,
+# so disabling gateway JWT verification lets Supabase pg_cron invoke it reliably every 5 minutes.
+
+[functions.send-push]
+verify_jwt = false

@@ -737,7 +737,7 @@ export function App() {
   };
 
   const handleTestNotification = async () => {
-    void sendSystemNotification(
+    const localDelivered = await sendSystemNotification(
       '🐱 Meow from Oli!',
       'Notifications are working! You’ll be alerted when any need drops below 25.',
       'oli-test',
@@ -753,16 +753,28 @@ export function App() {
         pushNotice({
           text:
             syncRes.reason === 'ios_install_required'
-              ? '🔔 Test sent! Add to Home Screen for closed-app alerts.'
-              : '🔔 Test sent (background push sync couldn’t connect).',
+              ? '🔔 Add Ravioli to Home Screen for closed-app alerts.'
+              : localDelivered
+                ? '🔔 Test sent (background push sync couldn’t connect).'
+                : '⚠️ Browser blocked the alert — check notification settings.',
           tone: 'warn',
         });
         return;
       }
-      pushNotice({ text: '🔔 Sent test alert & synced background alerts!', tone: 'info' });
+      pushNotice({
+        text: localDelivered
+          ? '🔔 Sent test alert & synced background alerts!'
+          : '🔔 Background alerts synced! Check OS notification settings if hidden.',
+        tone: 'info',
+      });
       return;
     }
-    pushNotice({ text: '🔔 Sent test notification!', tone: 'info' });
+    pushNotice({
+      text: localDelivered
+        ? '🔔 Sent test notification!'
+        : '⚠️ Browser blocked the alert — check notification settings.',
+      tone: localDelivered ? 'info' : 'warn',
+    });
   };
 
   if (!ready || !live) {

@@ -19,8 +19,17 @@ describe('urlBase64ToUint8Array & push key helpers', () => {
 });
 
 describe('buildPushRecord', () => {
-  it('builds a Supabase push_subscriptions record with normalized keys and alert state', () => {
-    const state = createDefaultCatState();
+  it('reconciles stale alerted levels against live stats and arms wake_up_alerted cleanly', () => {
+    const nowIso = '2026-11-14T09:00:00.000Z';
+    const state = {
+      ...createDefaultCatState(Date.parse(nowIso)),
+      hunger: 80, // healthy (>= 25) -> stale 'critical' must reset to 'none'
+      hydration: 18, // low (6..24) -> stale 'critical' must downgrade to 'low', 'low' stays 'low'
+      happiness: 15, // low (6..24) -> 'critical' downgrades to 'low'
+      energy: 40,
+      hygiene: 90,
+      is_sleeping: true,
+    };
     const record = buildPushRecord(
       'https://push.example/sub/123',
       'p256dh+key/with=pad==',
@@ -29,15 +38,15 @@ describe('buildPushRecord', () => {
         state,
         prefs: { ...DEFAULT_NOTIFICATION_PREFS, enabled: true },
         alerted: {
-          hunger: 'none',
+          hunger: 'critical',
           hydration: 'low',
-          happiness: 'none',
-          energy: 'none',
+          happiness: 'critical',
+          energy: 'low',
           hygiene: 'none',
         },
-        wokeUpAlerted: false,
+        wokeUpAlerted: true,
       },
-      '2026-11-14T09:00:00.000Z',
+      nowIso,
     );
 
     expect(record.endpoint).toBe('https://push.example/sub/123');
@@ -45,9 +54,40 @@ describe('buildPushRecord', () => {
     expect(record.auth).toBe('auth-key_1');
     expect(record.prefs.enabled).toBe(true);
     expect(record.cat_snapshot.name).toBe('Oli');
+    expect(record.alerted.hunger).toBe('none');
     expect(record.alerted.hydration).toBe('low');
+    expect(record.alerted.happiness).toBe('low');
+    expect(record.alerted.energy).toBe('none');
     expect(record.woke_up_alerted).toBe(false);
-    expect(record.updated_at).toBe('2026-11-14T09:00:00.000Z');
+    expect(record.updated_at).toBe(nowIso);
+  });
+});
+
+describe('evaluateStatThresholds critical re-arming', () => {
+  it('downgrades critical -> low when a stat recovers to 6..24 so dropping <= 5 again re-alerts', async () => {
+    const { evaluateStatThresholds } = await import('./notifications');
+    const baseStats = { hunger: 3, hydration: 80, happiness: 80, energy: 80, hygiene: 80 };
+    const first = evaluateStatThresholds(baseStats, {
+      hunger: 'low',
+      hydration: 'none',
+      happiness: 'none',
+      energy: 'none',
+      hygiene: 'none',
+    });
+    expect(first.nextAlerted.hunger).toBe('critical');
+    expect(first.alerts).toHaveLength(1);
+    expect(first.alerts[0].level).toBe('critical');
+
+    // Small snack lifts hunger to 15 (still < 25, > 5): downgrades to 'low' with no duplicate low alert
+    const snacked = evaluateStatThresholds({ ...baseStats, hunger: 15 }, first.nextAlerted);
+    expect(snacked.nextAlerted.hunger).toBe('low');
+    expect(snacked.alerts).toHaveLength(0);
+
+    // Hunger decays back to 4 (<= 5): critical alert fires again!
+    const criticalAgain = evaluateStatThresholds({ ...baseStats, hunger: 4 }, snacked.nextAlerted);
+    expect(criticalAgain.nextAlerted.hunger).toBe('critical');
+    expect(criticalAgain.alerts).toHaveLength(1);
+    expect(criticalAgain.alerts[0].level).toBe('critical');
   });
 });
 

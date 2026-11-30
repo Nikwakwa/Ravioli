@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.1` — 2026-11-30
+### Notification Fixes 🔔
+- Fixed background alerts stopping after app updates or expired phone push subscriptions.
+- Care actions now save to background alerts right away even if you close the app immediately.
+
+---
+
 ## `v1.7.0` — 2026-11-28
 ### Cozy Room Customization 🪴✨
 - Added the 🪴 Room Decor shop: spend Churus to swap living room rugs, drape fairy string lights, add silly stickers to Oli’s box, and plant lavender or cat grass on the balcony.

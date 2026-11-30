@@ -30,9 +30,9 @@ self.addEventListener('push', (event) => {
     if (data && typeof data === 'object') {
       payload = {
         ...payload,
-        ...(typeof data.title === 'string' ? { title: data.title.slice(0, 120) } : {}),
-        ...(typeof data.body === 'string' ? { body: data.body.slice(0, 240) } : {}),
-        ...(typeof data.tag === 'string' ? { tag: data.tag.slice(0, 64) } : {}),
+        ...(typeof data.title === 'string' && data.title.trim() ? { title: data.title.slice(0, 120) } : {}),
+        ...(typeof data.body === 'string' && data.body.trim() ? { body: data.body.slice(0, 240) } : {}),
+        ...(typeof data.tag === 'string' && data.tag.trim() ? { tag: data.tag.trim().slice(0, 64) } : {}),
         icon: toSameOriginUrl(data.icon, './pwa-192x192.png'),
         badge: toSameOriginUrl(data.badge, './badge-96x96.png'),
         url: toSameOriginUrl(data.url, './'),
@@ -46,12 +46,27 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      tag: payload.tag,
+      tag: payload.tag || 'oli-alert',
       icon: payload.icon,
       badge: payload.badge,
       renotify: true,
       data: { url: payload.url },
     }),
+  );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const options = event.oldSubscription && event.oldSubscription.options;
+  if (event.newSubscription || !options || !self.registration || !self.registration.pushManager) {
+    return;
+  }
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: options.applicationServerKey,
+      })
+      .catch(() => undefined),
   );
 });
 

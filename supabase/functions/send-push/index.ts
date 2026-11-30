@@ -487,6 +487,8 @@ function computeLive(base: CatSnapshot, nowMs: number) {
   return { stats, isSleeping, wokeNaturally, isDeceased: false, stage };
 }
 
+let cronEnsuredThisBoot = false;
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -497,6 +499,7 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')?.trim() || req.headers.get('apikey')?.trim() || '';
   const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim();
   const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')?.trim();
   const vapidSubject = normalizeVapidSubject(Deno.env.get('VAPID_SUBJECT'));
@@ -529,6 +532,18 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+  // Self-heal the 5-minute Supabase pg_cron job once per cold isolate start when available.
+  if (!cronEnsuredThisBoot && cronSecret.length >= 12 && anonKey.length > 20) {
+    cronEnsuredThisBoot = true;
+    await supabase
+      .rpc('schedule_ravioli_push_cron', {
+        p_supabase_url: supabaseUrl,
+        p_cron_secret: cronSecret,
+        p_anon_key: anonKey,
+      })
+      .then(() => undefined, () => undefined);
+  }
 
   const { data: rows, error } = await supabase
     .from('push_subscriptions')
@@ -571,7 +586,9 @@ Deno.serve(async (req: Request) => {
       energy: row.alerted?.energy ?? 'none',
       hygiene: row.alerted?.hygiene ?? 'none',
     };
+    const prevDeceasedAlerted = row.alerted?.deceased === true;
     const nextAlerted: AlertedMap = { ...prevAlerted };
+    let nextDeceasedAlerted = prevDeceasedAlerted;
     const notifications: Array<{
       title: string;
       body: string;
@@ -582,7 +599,7 @@ Deno.serve(async (req: Request) => {
     let nextWokeUpAlerted = Boolean(row.woke_up_alerted);
 
     if (isDeceased) {
-      if (prevAlerted.hunger !== 'critical' || prevAlerted.hydration !== 'critical') {
+      if (!prevDeceasedAlerted) {
         notifications.push({
           title: '🚨 Oli needs you!',
           body: 'Oli was left alone too long. Open the app to revive him.',
@@ -590,10 +607,12 @@ Deno.serve(async (req: Request) => {
           onSuccess: () => {
             nextAlerted.hunger = 'critical';
             nextAlerted.hydration = 'critical';
+            nextDeceasedAlerted = true;
           },
         });
       }
     } else {
+      nextDeceasedAlerted = false;
       const allowLow = prefs.lowNeed !== false;
       const allowCrit = prefs.critical !== false;
       const watchedStats = prefs.stats ?? {};
@@ -641,6 +660,8 @@ Deno.serve(async (req: Request) => {
           } else {
             nextAlerted[key] = 'low';
           }
+        } else if (prev === 'critical') {
+          nextAlerted[key] = 'low';
         }
       }
 
@@ -723,11 +744,16 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
-    const alertedChanged = STAT_KEYS.some((k) => nextAlerted[k] !== prevAlerted[k]);
+    const alertedChanged =
+      STAT_KEYS.some((k) => nextAlerted[k] !== prevAlerted[k]) ||
+      nextDeceasedAlerted !== prevDeceasedAlerted;
     if (alertedChanged || nextWokeUpAlerted !== Boolean(row.woke_up_alerted)) {
       await supabase
         .from('push_subscriptions')
-        .update({ alerted: nextAlerted, woke_up_alerted: nextWokeUpAlerted })
+        .update({
+          alerted: nextDeceasedAlerted ? { ...nextAlerted, deceased: true } : nextAlerted,
+          woke_up_alerted: nextWokeUpAlerted,
+        })
         .eq('endpoint', row.endpoint);
     }
   }

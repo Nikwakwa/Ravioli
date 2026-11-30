@@ -43,14 +43,6 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifestFilename: 'manifest.json',
-      includeAssets: [
-        'favicon.ico',
-        'icon.svg',
-        'apple-touch-icon-180x180.png',
-        'badge.svg',
-        'badge-96x96.png',
-        'badge-72x72.png',
-      ],
       devOptions: {
         // Lets you test installability + offline caching while running `npm run dev`.
         enabled: true,
@@ -80,6 +72,7 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['push-sw.js'],
+        inlineWorkboxRuntime: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         globIgnores: ['**/version.json'],
         navigateFallback: `${base}index.html`,

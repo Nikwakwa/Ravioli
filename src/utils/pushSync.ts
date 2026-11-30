@@ -1,8 +1,15 @@
 import type { CatState } from '../types';
+import { computeLiveStats } from './decayEngine';
 import { timeoutSignal } from './net';
-import { getNotificationAssetUrls, type AlertedMap, type NotificationPrefs } from './notifications';
+import {
+  getNotificationAssetUrls,
+  reconcileAlertedWithStats,
+  type AlertedMap,
+  type NotificationPrefs,
+} from './notifications';
 
 const LS_PUSH_ENDPOINT = 'ravioli:v1:push_endpoint';
+const LS_PUSH_SUB_CACHE = 'ravioli:v1:push_sub_cache';
 
 export interface PushSyncPayload {
   state: CatState;
@@ -24,6 +31,15 @@ export interface PushSubscriptionRecord {
   badge_url: string;
   updated_at: string;
 }
+
+interface CachedSubKeys {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+let cachedSwReg: ServiceWorkerRegistration | null = null;
+let memorySubCache: CachedSubKeys | null = null;
 
 function getPushEnv(): { url: string; anonKey: string; vapidPublicKey: string } | null {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
@@ -120,17 +136,26 @@ function hasMatchingServerKey(sub: PushSubscription, expectedKey: Uint8Array): b
 
 async function getReadyServiceWorker(timeoutMs = 8000): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  if (cachedSwReg?.active) return cachedSwReg;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
+    const reg = await Promise.race([
       navigator.serviceWorker.ready,
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), timeoutMs);
       }),
     ]);
+    if (reg) cachedSwReg = reg;
+    return reg;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/** Pre-resolves the Service Worker registration so gesture-triggered subscribe() calls need zero awaits. */
+export function warmPushRegistration(): void {
+  if (!isPushSupported()) return;
+  void getReadyServiceWorker();
 }
 
 export function buildPushRecord(
@@ -146,14 +171,24 @@ export function buildPushRecord(
       ? new URL(import.meta.env.BASE_URL || '/', window.location.origin).href
       : './';
 
+  const refMs = Date.parse(nowIso);
+  const live = computeLiveStats(payload.state, Number.isFinite(refMs) ? refMs : Date.now());
+  const reconciledAlerted =
+    live.isPaused || live.isDeceased
+      ? payload.alerted
+      : reconcileAlertedWithStats(live, payload.alerted);
+  const wokeUpAlerted = live.isSleeping
+    ? false
+    : Boolean(payload.wokeUpAlerted || !payload.state.is_sleeping);
+
   return {
     endpoint,
     p256dh: normalizePushKey(p256dh),
     auth: normalizePushKey(auth),
     prefs: payload.prefs,
     cat_snapshot: payload.state,
-    alerted: payload.alerted,
-    woke_up_alerted: payload.wokeUpAlerted,
+    alerted: reconciledAlerted,
+    woke_up_alerted: wokeUpAlerted,
     app_url: appUrl,
     icon_url: icon,
     badge_url: badge,
@@ -161,23 +196,73 @@ export function buildPushRecord(
   };
 }
 
-function saveEndpoint(endpoint: string | null): void {
+function saveSubCache(sub: CachedSubKeys | null): void {
+  memorySubCache = sub;
   try {
     if (typeof window === 'undefined') return;
-    if (endpoint) window.localStorage.setItem(LS_PUSH_ENDPOINT, endpoint);
-    else window.localStorage.removeItem(LS_PUSH_ENDPOINT);
+    if (sub) {
+      window.localStorage.setItem(LS_PUSH_ENDPOINT, sub.endpoint);
+      window.localStorage.setItem(LS_PUSH_SUB_CACHE, JSON.stringify(sub));
+    } else {
+      window.localStorage.removeItem(LS_PUSH_ENDPOINT);
+      window.localStorage.removeItem(LS_PUSH_SUB_CACHE);
+    }
   } catch {
     // ignore storage errors
   }
 }
 
+function loadSubCache(): CachedSubKeys | null {
+  if (memorySubCache) return memorySubCache;
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(LS_PUSH_SUB_CACHE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedSubKeys>;
+    if (
+      typeof parsed.endpoint === 'string' &&
+      parsed.endpoint.startsWith('https://') &&
+      typeof parsed.p256dh === 'string' &&
+      parsed.p256dh.length >= 20 &&
+      typeof parsed.auth === 'string' &&
+      parsed.auth.length >= 10
+    ) {
+      memorySubCache = {
+        endpoint: parsed.endpoint,
+        p256dh: parsed.p256dh,
+        auth: parsed.auth,
+      };
+      return memorySubCache;
+    }
+  } catch {
+    // ignore invalid cache
+  }
+  return null;
+}
+
 export function getSavedPushEndpoint(): string | null {
+  if (memorySubCache) return memorySubCache.endpoint;
   try {
     if (typeof window === 'undefined') return null;
     return window.localStorage.getItem(LS_PUSH_ENDPOINT);
   } catch {
     return null;
   }
+}
+
+function deleteRemoteEndpoint(env: { url: string; anonKey: string }, endpoint: string): void {
+  if (!endpoint) return;
+  void fetch(`${env.url}/rest/v1/rpc/delete_push_subscription`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: env.anonKey,
+      Authorization: `Bearer ${env.anonKey}`,
+    },
+    body: JSON.stringify({ p_endpoint: endpoint }),
+    keepalive: true,
+    signal: timeoutSignal(6000),
+  }).catch(() => undefined);
 }
 
 async function upsertPushRecord(
@@ -211,9 +296,96 @@ async function upsertPushRecord(
   return res.ok;
 }
 
+let syncTimer: number | null = null;
+let retryTimer: number | null = null;
+let pendingPayload: PushSyncPayload | null = null;
+let lastKnownPayload: PushSyncPayload | null = null;
+let hasUnsyncedSnapshot = false;
+let flushListenersAttached = false;
+let gestureRecoveryAttached = false;
+
+function scheduleRetry(): void {
+  if (typeof window === 'undefined' || retryTimer !== null) return;
+  retryTimer = window.setTimeout(() => {
+    retryTimer = null;
+    if (hasUnsyncedSnapshot && lastKnownPayload?.prefs.enabled) {
+      void syncPushSnapshot(lastKnownPayload);
+    }
+  }, 5000);
+}
+
+/**
+ * On iOS Safari Home Screen PWAs, PushManager.subscribe() throws NotAllowedError if called
+ * inside a timer when an older subscription expired. Arming a one-shot tap listener calls
+ * subscribe() synchronously inside the user's next tap anywhere in the app.
+ */
+function armGestureResubscribe(): void {
+  if (gestureRecoveryAttached || typeof window === 'undefined') return;
+  const env = getPushEnv();
+  if (!env) return;
+  warmPushRegistration();
+  gestureRecoveryAttached = true;
+
+  const onUserGesture = () => {
+    const payload = lastKnownPayload;
+    if (!payload?.prefs.enabled) {
+      cleanup();
+      return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
+      cleanup();
+      return;
+    }
+    const reg = cachedSwReg;
+    if (!reg) {
+      // SW still booting; keep listener armed for the next tap.
+      warmPushRegistration();
+      return;
+    }
+
+    cleanup();
+    try {
+      const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
+      // Call subscribe() synchronously inside the user gesture before any await!
+      const subPromise = reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+      void subPromise
+        .then(async (sub) => {
+          const keys = extractSubscriptionKeys(sub);
+          if (!sub.endpoint || !keys) return;
+          const prevEndpoint = getSavedPushEndpoint();
+          if (prevEndpoint && prevEndpoint !== sub.endpoint) {
+            deleteRemoteEndpoint(env, prevEndpoint);
+          }
+          saveSubCache({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth });
+          const latest = lastKnownPayload ?? payload;
+          const record = buildPushRecord(sub.endpoint, keys.p256dh, keys.auth, latest);
+          const ok = await upsertPushRecord(env, record);
+          hasUnsyncedSnapshot = !ok;
+          if (!ok) scheduleRetry();
+        })
+        .catch(() => undefined);
+    } catch {
+      // ignore
+    }
+  };
+
+  const cleanup = () => {
+    gestureRecoveryAttached = false;
+    window.removeEventListener('click', onUserGesture, true);
+    window.removeEventListener('touchend', onUserGesture, true);
+  };
+
+  window.addEventListener('click', onUserGesture, { capture: true });
+  window.addEventListener('touchend', onUserGesture, { capture: true });
+}
+
 export async function subscribeAndSyncPush(
   payload: PushSyncPayload,
 ): Promise<{ ok: boolean; reason?: string }> {
+  lastKnownPayload = payload;
   if (!isPushSupported()) {
     if (isIosDevice() && !isStandalonePwa()) {
       return { ok: false, reason: 'ios_install_required' };
@@ -225,7 +397,11 @@ export async function subscribeAndSyncPush(
 
   try {
     const reg = await getReadyServiceWorker();
-    if (!reg) return { ok: false, reason: 'sw_timeout' };
+    if (!reg) {
+      hasUnsyncedSnapshot = true;
+      scheduleRetry();
+      return { ok: false, reason: 'sw_timeout' };
+    }
 
     const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
     let sub = await reg.pushManager.getSubscription();
@@ -234,23 +410,13 @@ export async function subscribeAndSyncPush(
     if (sub && !hasMatchingServerKey(sub, applicationServerKey)) {
       const oldEndpoint = sub.endpoint;
       await sub.unsubscribe().catch(() => undefined);
-      if (oldEndpoint) {
-        void fetch(`${env.url}/rest/v1/rpc/delete_push_subscription`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: env.anonKey,
-            Authorization: `Bearer ${env.anonKey}`,
-          },
-          body: JSON.stringify({ p_endpoint: oldEndpoint }),
-          keepalive: true,
-          signal: timeoutSignal(6000),
-        }).catch(() => undefined);
-      }
+      saveSubCache(null);
+      if (oldEndpoint) deleteRemoteEndpoint(env, oldEndpoint);
       sub = null;
     }
 
     if (!sub) {
+      saveSubCache(null);
       if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
         return { ok: false, reason: 'permission_denied' };
       }
@@ -262,10 +428,16 @@ export async function subscribeAndSyncPush(
       } catch {
         const stale = await reg.pushManager.getSubscription();
         if (stale) await stale.unsubscribe().catch(() => undefined);
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey,
-        });
+        try {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey,
+          });
+        } catch {
+          hasUnsyncedSnapshot = true;
+          armGestureResubscribe();
+          return { ok: false, reason: 'subscribe_failed' };
+        }
       }
     }
 
@@ -275,13 +447,25 @@ export async function subscribeAndSyncPush(
       return { ok: false, reason: 'invalid_subscription' };
     }
 
+    const prevEndpoint = getSavedPushEndpoint();
+    if (prevEndpoint && prevEndpoint !== endpoint) {
+      deleteRemoteEndpoint(env, prevEndpoint);
+    }
+    saveSubCache({ endpoint, p256dh: keys.p256dh, auth: keys.auth });
+
     const record = buildPushRecord(endpoint, keys.p256dh, keys.auth, payload);
     const saved = await upsertPushRecord(env, record);
-    if (!saved) return { ok: false, reason: 'server_error' };
+    if (!saved) {
+      hasUnsyncedSnapshot = true;
+      scheduleRetry();
+      return { ok: false, reason: 'server_error' };
+    }
 
-    saveEndpoint(endpoint);
+    hasUnsyncedSnapshot = false;
     return { ok: true };
   } catch {
+    hasUnsyncedSnapshot = true;
+    scheduleRetry();
     return { ok: false, reason: 'subscribe_failed' };
   }
 }
@@ -291,18 +475,30 @@ export async function syncPushSnapshot(payload: PushSyncPayload): Promise<void> 
   await subscribeAndSyncPush(payload);
 }
 
-let syncTimer: number | null = null;
-let pendingPayload: PushSyncPayload | null = null;
-let flushListenersAttached = false;
-
 export function flushPendingPushSync(): void {
   if (typeof window !== 'undefined' && syncTimer !== null) {
     window.clearTimeout(syncTimer);
     syncTimer = null;
   }
-  if (!pendingPayload) return;
-  const payload = pendingPayload;
+  const payload = pendingPayload ?? (hasUnsyncedSnapshot ? lastKnownPayload : null);
   pendingPayload = null;
+  if (!payload || !payload.prefs.enabled) return;
+
+  // Dispatch keepalive fetch synchronously before mobile OS suspends the page!
+  const env = getPushEnv();
+  const cached = loadSubCache();
+  if (env && cached) {
+    const record = buildPushRecord(cached.endpoint, cached.p256dh, cached.auth, payload);
+    void upsertPushRecord(env, record)
+      .then((ok) => {
+        hasUnsyncedSnapshot = !ok;
+      })
+      .catch(() => {
+        hasUnsyncedSnapshot = true;
+      });
+    return;
+  }
+
   void syncPushSnapshot(payload);
 }
 
@@ -317,10 +513,15 @@ function ensureFlushListeners(): void {
   window.addEventListener('pagehide', () => {
     flushPendingPushSync();
   });
+  window.addEventListener('online', () => {
+    if (hasUnsyncedSnapshot && lastKnownPayload?.prefs.enabled) {
+      void syncPushSnapshot(lastKnownPayload);
+    }
+  });
 }
 
-/** Debounces snapshot uploads while batching rapid taps, and flushes immediately if the app is backgrounded. */
-export function schedulePushSync(payload: PushSyncPayload, delayMs = 1200): void {
+/** Debounces snapshot uploads while batching rapid taps, and flushes synchronously if backgrounded. */
+export function schedulePushSync(payload: PushSyncPayload, delayMs = 400): void {
   if (typeof window === 'undefined') return;
   if (syncTimer !== null) {
     window.clearTimeout(syncTimer);
@@ -328,10 +529,14 @@ export function schedulePushSync(payload: PushSyncPayload, delayMs = 1200): void
   }
   if (!payload.prefs.enabled) {
     pendingPayload = null;
+    lastKnownPayload = null;
+    hasUnsyncedSnapshot = false;
     return;
   }
+  warmPushRegistration();
   ensureFlushListeners();
   pendingPayload = payload;
+  lastKnownPayload = payload;
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
     pendingPayload = null;
@@ -341,9 +546,17 @@ export function schedulePushSync(payload: PushSyncPayload, delayMs = 1200): void
 
 export async function unsubscribePush(): Promise<void> {
   pendingPayload = null;
-  if (typeof window !== 'undefined' && syncTimer !== null) {
-    window.clearTimeout(syncTimer);
-    syncTimer = null;
+  lastKnownPayload = null;
+  hasUnsyncedSnapshot = false;
+  if (typeof window !== 'undefined') {
+    if (syncTimer !== null) {
+      window.clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
   }
 
   const env = getPushEnv();
@@ -362,23 +575,9 @@ export async function unsubscribePush(): Promise<void> {
     // ignore unsubscribe errors
   }
 
-  saveEndpoint(null);
+  saveSubCache(null);
 
   if (env && endpoint) {
-    try {
-      await fetch(`${env.url}/rest/v1/rpc/delete_push_subscription`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: env.anonKey,
-          Authorization: `Bearer ${env.anonKey}`,
-        },
-        body: JSON.stringify({ p_endpoint: endpoint }),
-        keepalive: true,
-        signal: timeoutSignal(6000),
-      });
-    } catch {
-      // ignore network errors on cleanup
-    }
+    deleteRemoteEndpoint(env, endpoint);
   }
 }

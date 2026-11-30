@@ -149,15 +149,22 @@ grant execute on function public.delete_push_subscription(text) to anon, authent
 
 -- =============================================================================
 -- Reliable 5-Minute Background Push Scheduler (Supabase pg_cron + pg_net)
--- GitHub Actions throttles */5 cron schedules to once every 6-10 hours.
+-- GitHub Actions throttles frequent cron schedules to once every 6-10 hours.
 -- Running pg_cron inside Supabase checks Oli every exact 5 minutes!
 --
 -- After running this file, run ONE line in SQL Editor (with your values):
---   select public.schedule_ravioli_push_cron('https://<YOUR_PROJECT_REF>.supabase.co', '<YOUR_PUSH_CRON_SECRET>');
+--   select public.schedule_ravioli_push_cron(
+--     'https://<YOUR_PROJECT_REF>.supabase.co',
+--     '<YOUR_PUSH_CRON_SECRET>',
+--     '<YOUR_SUPABASE_ANON_KEY>'
+--   );
 -- =============================================================================
+drop function if exists public.schedule_ravioli_push_cron(text, text);
+
 create or replace function public.schedule_ravioli_push_cron(
   p_supabase_url text,
-  p_cron_secret  text
+  p_cron_secret  text,
+  p_anon_key     text default null
 )
 returns text
 language plpgsql
@@ -166,6 +173,7 @@ set search_path = public
 as $$
 declare
   v_url     text := rtrim(trim(p_supabase_url), '/') || '/functions/v1/send-push';
+  v_anon    text := nullif(trim(coalesce(p_anon_key, '')), '');
   v_headers jsonb;
   v_cmd     text;
 begin
@@ -183,10 +191,19 @@ begin
   from cron.job
   where jobname = 'ravioli-send-push';
 
-  v_headers := jsonb_build_object(
-    'Content-Type', 'application/json',
-    'x-cron-secret', trim(p_cron_secret)
-  );
+  if v_anon is not null then
+    v_headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'apikey', v_anon,
+      'Authorization', 'Bearer ' || v_anon,
+      'x-cron-secret', trim(p_cron_secret)
+    );
+  else
+    v_headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-cron-secret', trim(p_cron_secret)
+    );
+  end if;
 
   v_cmd := format(
     'select net.http_post(url := %L, headers := %L::jsonb, body := %L::jsonb);',
@@ -200,4 +217,5 @@ begin
 end;
 $$;
 
-revoke all on function public.schedule_ravioli_push_cron(text, text) from public, anon, authenticated;
+revoke all on function public.schedule_ravioli_push_cron(text, text, text) from public, anon, authenticated;
+grant execute on function public.schedule_ravioli_push_cron(text, text, text) to service_role;
