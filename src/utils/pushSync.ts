@@ -9,7 +9,8 @@ import {
 } from './notifications';
 
 const LS_PUSH_ENDPOINT = 'ravioli:v1:push_endpoint';
-const LS_PUSH_SUB_CACHE = 'ravioli:v1:push_sub_cache';
+const BG_STATE_CACHE = 'ravioli-bg-state-v1';
+const BG_STATE_URL = '/__ravioli_oli_state__.json';
 
 export interface PushSyncPayload {
   state: CatState;
@@ -32,14 +33,24 @@ export interface PushSubscriptionRecord {
   updated_at: string;
 }
 
-interface CachedSubKeys {
+interface VerifiedSubKeys {
   endpoint: string;
   p256dh: string;
   auth: string;
 }
 
+interface EnsureSubResult {
+  sub: PushSubscription | null;
+  keys: VerifiedSubKeys | null;
+  reason?: string;
+}
+
 let cachedSwReg: ServiceWorkerRegistration | null = null;
-let memorySubCache: CachedSubKeys | null = null;
+/** Populated ONLY after getSubscription()/subscribe() confirms the subscription is alive in this session. */
+let sessionVerifiedSub: VerifiedSubKeys | null = null;
+/** Single-flight mutex so overlapping sync calls never invoke pushManager.subscribe() concurrently. */
+let inFlightEnsureSub: Promise<EnsureSubResult> | null = null;
+let periodicSyncRegistered = false;
 
 function getPushEnv(): { url: string; anonKey: string; vapidPublicKey: string } | null {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
@@ -152,10 +163,97 @@ async function getReadyServiceWorker(timeoutMs = 8000): Promise<ServiceWorkerReg
   }
 }
 
-/** Pre-resolves the Service Worker registration so gesture-triggered subscribe() calls need zero awaits. */
+async function tryRegisterPeriodicSync(reg: ServiceWorkerRegistration): Promise<void> {
+  if (periodicSyncRegistered) return;
+  const periodic = (
+    reg as ServiceWorkerRegistration & {
+      periodicSync?: { register: (tag: string, opts: { minInterval: number }) => Promise<void> };
+    }
+  ).periodicSync;
+  if (!periodic || typeof periodic.register !== 'function') return;
+  try {
+    await periodic.register('oli-care-check', { minInterval: 15 * 60 * 1000 });
+    periodicSyncRegistered = true;
+  } catch {
+    // Periodic Background Sync requires PWA installation / browser engagement; safe to ignore.
+  }
+}
+
+/** Mirrors Oli's snapshot into CacheStorage so the Service Worker can also check needs locally on Android. */
+function mirrorSnapshotToSwCache(payload: PushSyncPayload | null): void {
+  if (typeof caches === 'undefined') return;
+  void (async () => {
+    try {
+      if (!payload || !payload.prefs.enabled) {
+        await caches.delete(BG_STATE_CACHE);
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const live = computeLiveStats(payload.state);
+      const reconciledAlerted =
+        live.isPaused || live.isDeceased
+          ? payload.alerted
+          : reconcileAlertedWithStats(live, payload.alerted);
+      const wokeUpAlerted = live.isSleeping
+        ? false
+        : Boolean(payload.wokeUpAlerted || !payload.state.is_sleeping);
+      const { icon, badge } = getNotificationAssetUrls();
+      const appUrl =
+        typeof window !== 'undefined' && window.location
+          ? new URL(import.meta.env.BASE_URL || '/', window.location.origin).href
+          : './';
+
+      const cache = await caches.open(BG_STATE_CACHE);
+      await cache.put(
+        BG_STATE_URL,
+        new Response(
+          JSON.stringify({
+            prefs: payload.prefs,
+            cat_snapshot: payload.state,
+            alerted: reconciledAlerted,
+            woke_up_alerted: wokeUpAlerted,
+            icon_url: icon,
+            badge_url: badge,
+            app_url: appUrl,
+            updated_at: nowIso,
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    } catch {
+      // ignore CacheStorage quota or private-mode errors
+    }
+  })();
+}
+
+/** Pre-resolves the Service Worker registration and verifies any live subscription in memory. */
 export function warmPushRegistration(): void {
   if (!isPushSupported()) return;
-  void getReadyServiceWorker();
+  void (async () => {
+    const reg = await getReadyServiceWorker();
+    if (!reg) return;
+    void tryRegisterPeriodicSync(reg);
+    const env = getPushEnv();
+    if (!env) return;
+    try {
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sessionVerifiedSub = null;
+        return;
+      }
+      const expectedKey = urlBase64ToUint8Array(env.vapidPublicKey);
+      if (!hasMatchingServerKey(sub, expectedKey)) {
+        sessionVerifiedSub = null;
+        return;
+      }
+      const keys = extractSubscriptionKeys(sub);
+      if (sub.endpoint && keys) {
+        sessionVerifiedSub = { endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth };
+      }
+    } catch {
+      // ignore
+    }
+  })();
 }
 
 export function buildPushRecord(
@@ -196,52 +294,22 @@ export function buildPushRecord(
   };
 }
 
-function saveSubCache(sub: CachedSubKeys | null): void {
-  memorySubCache = sub;
+function saveVerifiedSub(sub: VerifiedSubKeys | null): void {
+  sessionVerifiedSub = sub;
   try {
     if (typeof window === 'undefined') return;
     if (sub) {
       window.localStorage.setItem(LS_PUSH_ENDPOINT, sub.endpoint);
-      window.localStorage.setItem(LS_PUSH_SUB_CACHE, JSON.stringify(sub));
     } else {
       window.localStorage.removeItem(LS_PUSH_ENDPOINT);
-      window.localStorage.removeItem(LS_PUSH_SUB_CACHE);
     }
   } catch {
     // ignore storage errors
   }
 }
 
-function loadSubCache(): CachedSubKeys | null {
-  if (memorySubCache) return memorySubCache;
-  try {
-    if (typeof window === 'undefined') return null;
-    const raw = window.localStorage.getItem(LS_PUSH_SUB_CACHE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedSubKeys>;
-    if (
-      typeof parsed.endpoint === 'string' &&
-      parsed.endpoint.startsWith('https://') &&
-      typeof parsed.p256dh === 'string' &&
-      parsed.p256dh.length >= 20 &&
-      typeof parsed.auth === 'string' &&
-      parsed.auth.length >= 10
-    ) {
-      memorySubCache = {
-        endpoint: parsed.endpoint,
-        p256dh: parsed.p256dh,
-        auth: parsed.auth,
-      };
-      return memorySubCache;
-    }
-  } catch {
-    // ignore invalid cache
-  }
-  return null;
-}
-
 export function getSavedPushEndpoint(): string | null {
-  if (memorySubCache) return memorySubCache.endpoint;
+  if (sessionVerifiedSub) return sessionVerifiedSub.endpoint;
   try {
     if (typeof window === 'undefined') return null;
     return window.localStorage.getItem(LS_PUSH_ENDPOINT);
@@ -304,6 +372,14 @@ let hasUnsyncedSnapshot = false;
 let flushListenersAttached = false;
 let gestureRecoveryAttached = false;
 
+function clearPendingSyncTimer(): void {
+  if (typeof window !== 'undefined' && syncTimer !== null) {
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  pendingPayload = null;
+}
+
 function scheduleRetry(): void {
   if (typeof window === 'undefined' || retryTimer !== null) return;
   retryTimer = window.setTimeout(() => {
@@ -336,9 +412,12 @@ function armGestureResubscribe(): void {
       cleanup();
       return;
     }
+    if (sessionVerifiedSub || inFlightEnsureSub) {
+      cleanup();
+      return;
+    }
     const reg = cachedSwReg;
     if (!reg) {
-      // SW still booting; keep listener armed for the next tap.
       warmPushRegistration();
       return;
     }
@@ -346,27 +425,43 @@ function armGestureResubscribe(): void {
     cleanup();
     try {
       const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
+      const prevEndpoint = getSavedPushEndpoint();
       // Call subscribe() synchronously inside the user gesture before any await!
       const subPromise = reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey,
       });
-      void subPromise
-        .then(async (sub) => {
+      const guarded: Promise<EnsureSubResult> = subPromise
+        .then((sub): EnsureSubResult => {
           const keys = extractSubscriptionKeys(sub);
-          if (!sub.endpoint || !keys) return;
-          const prevEndpoint = getSavedPushEndpoint();
+          if (!sub.endpoint || !keys) {
+            return { sub: null, keys: null, reason: 'invalid_subscription' };
+          }
           if (prevEndpoint && prevEndpoint !== sub.endpoint) {
             deleteRemoteEndpoint(env, prevEndpoint);
           }
-          saveSubCache({ endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth });
-          const latest = lastKnownPayload ?? payload;
-          const record = buildPushRecord(sub.endpoint, keys.p256dh, keys.auth, latest);
-          const ok = await upsertPushRecord(env, record);
-          hasUnsyncedSnapshot = !ok;
-          if (!ok) scheduleRetry();
+          const verified: VerifiedSubKeys = {
+            endpoint: sub.endpoint,
+            p256dh: keys.p256dh,
+            auth: keys.auth,
+          };
+          saveVerifiedSub(verified);
+          return { sub, keys: verified };
         })
-        .catch(() => undefined);
+        .catch((): EnsureSubResult => ({ sub: null, keys: null, reason: 'subscribe_failed' }))
+        .finally(() => {
+          if (inFlightEnsureSub === guarded) inFlightEnsureSub = null;
+        });
+      inFlightEnsureSub = guarded;
+
+      void guarded.then(async (res) => {
+        if (!res.keys) return;
+        const latest = lastKnownPayload ?? payload;
+        const record = buildPushRecord(res.keys.endpoint, res.keys.p256dh, res.keys.auth, latest);
+        const ok = await upsertPushRecord(env, record).catch(() => false);
+        hasUnsyncedSnapshot = !ok;
+        if (!ok) scheduleRetry();
+      });
     } catch {
       // ignore
     }
@@ -382,10 +477,88 @@ function armGestureResubscribe(): void {
   window.addEventListener('touchend', onUserGesture, { capture: true });
 }
 
+/**
+ * Single-flight subscription resolver: guarantees two overlapping sync calls never
+ * invoke `pushManager.subscribe()` simultaneously or unsubscribe a newly created endpoint.
+ */
+function ensureBrowserSubscription(
+  reg: ServiceWorkerRegistration,
+  env: { url: string; anonKey: string; vapidPublicKey: string },
+): Promise<EnsureSubResult> {
+  if (inFlightEnsureSub) return inFlightEnsureSub;
+
+  const task = (async (): Promise<EnsureSubResult> => {
+    const prevEndpoint = getSavedPushEndpoint();
+    const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
+    let sub = await reg.pushManager.getSubscription();
+
+    // Only unsubscribe an existing subscription if its VAPID public key genuinely changed.
+    if (sub && !hasMatchingServerKey(sub, applicationServerKey)) {
+      const oldEndpoint = sub.endpoint;
+      await sub.unsubscribe().catch(() => undefined);
+      saveVerifiedSub(null);
+      if (oldEndpoint) deleteRemoteEndpoint(env, oldEndpoint);
+      sub = null;
+    }
+
+    if (!sub) {
+      sessionVerifiedSub = null;
+      if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
+        return { sub: null, keys: null, reason: 'permission_denied' };
+      }
+      try {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+      } catch {
+        // Check if a subscription now exists; if its VAPID key matches, reuse it (NEVER unsubscribe it!).
+        const existing = await reg.pushManager.getSubscription().catch(() => null);
+        if (existing && hasMatchingServerKey(existing, applicationServerKey)) {
+          sub = existing;
+        } else {
+          if (existing) await existing.unsubscribe().catch(() => undefined);
+          try {
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey,
+            });
+          } catch {
+            armGestureResubscribe();
+            return { sub: null, keys: null, reason: 'subscribe_failed' };
+          }
+        }
+      }
+    }
+
+    const endpoint = sub.endpoint;
+    const keys = extractSubscriptionKeys(sub);
+    if (!endpoint || !keys) {
+      return { sub: null, keys: null, reason: 'invalid_subscription' };
+    }
+
+    if (prevEndpoint && prevEndpoint !== endpoint) {
+      deleteRemoteEndpoint(env, prevEndpoint);
+    }
+    const verified: VerifiedSubKeys = { endpoint, p256dh: keys.p256dh, auth: keys.auth };
+    saveVerifiedSub(verified);
+    return { sub, keys: verified };
+  })();
+
+  inFlightEnsureSub = task.finally(() => {
+    if (inFlightEnsureSub === task) inFlightEnsureSub = null;
+  });
+  return inFlightEnsureSub;
+}
+
 export async function subscribeAndSyncPush(
   payload: PushSyncPayload,
 ): Promise<{ ok: boolean; reason?: string }> {
+  // Cancel any queued debounce timer so it doesn't fire a duplicate sync right behind this one.
+  clearPendingSyncTimer();
   lastKnownPayload = payload;
+  mirrorSnapshotToSwCache(payload);
+
   if (!isPushSupported()) {
     if (isIosDevice() && !isStandalonePwa()) {
       return { ok: false, reason: 'ios_install_required' };
@@ -403,57 +576,23 @@ export async function subscribeAndSyncPush(
       return { ok: false, reason: 'sw_timeout' };
     }
 
-    const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
-    let sub = await reg.pushManager.getSubscription();
+    void tryRegisterPeriodicSync(reg);
 
-    // If an older subscription used a different VAPID key, replace it cleanly.
-    if (sub && !hasMatchingServerKey(sub, applicationServerKey)) {
-      const oldEndpoint = sub.endpoint;
-      await sub.unsubscribe().catch(() => undefined);
-      saveSubCache(null);
-      if (oldEndpoint) deleteRemoteEndpoint(env, oldEndpoint);
-      sub = null;
+    const ensured = await ensureBrowserSubscription(reg, env);
+    if (!ensured.keys) {
+      hasUnsyncedSnapshot = true;
+      if (ensured.reason !== 'permission_denied') scheduleRetry();
+      return { ok: false, reason: ensured.reason ?? 'subscribe_failed' };
     }
 
-    if (!sub) {
-      saveSubCache(null);
-      if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
-        return { ok: false, reason: 'permission_denied' };
-      }
-      try {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey,
-        });
-      } catch {
-        const stale = await reg.pushManager.getSubscription();
-        if (stale) await stale.unsubscribe().catch(() => undefined);
-        try {
-          sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey,
-          });
-        } catch {
-          hasUnsyncedSnapshot = true;
-          armGestureResubscribe();
-          return { ok: false, reason: 'subscribe_failed' };
-        }
-      }
-    }
-
-    const endpoint = sub.endpoint;
-    const keys = extractSubscriptionKeys(sub);
-    if (!endpoint || !keys) {
-      return { ok: false, reason: 'invalid_subscription' };
-    }
-
-    const prevEndpoint = getSavedPushEndpoint();
-    if (prevEndpoint && prevEndpoint !== endpoint) {
-      deleteRemoteEndpoint(env, prevEndpoint);
-    }
-    saveSubCache({ endpoint, p256dh: keys.p256dh, auth: keys.auth });
-
-    const record = buildPushRecord(endpoint, keys.p256dh, keys.auth, payload);
+    // Always upload the freshest payload in case care actions occurred while subscribe() was resolving.
+    const freshestPayload = lastKnownPayload ?? payload;
+    const record = buildPushRecord(
+      ensured.keys.endpoint,
+      ensured.keys.p256dh,
+      ensured.keys.auth,
+      freshestPayload,
+    );
     const saved = await upsertPushRecord(env, record);
     if (!saved) {
       hasUnsyncedSnapshot = true;
@@ -484,11 +623,17 @@ export function flushPendingPushSync(): void {
   pendingPayload = null;
   if (!payload || !payload.prefs.enabled) return;
 
-  // Dispatch keepalive fetch synchronously before mobile OS suspends the page!
+  mirrorSnapshotToSwCache(payload);
+
+  // Only fast-path synchronously when the subscription has already been verified live in this session!
   const env = getPushEnv();
-  const cached = loadSubCache();
-  if (env && cached) {
-    const record = buildPushRecord(cached.endpoint, cached.p256dh, cached.auth, payload);
+  if (env && sessionVerifiedSub) {
+    const record = buildPushRecord(
+      sessionVerifiedSub.endpoint,
+      sessionVerifiedSub.p256dh,
+      sessionVerifiedSub.auth,
+      payload,
+    );
     void upsertPushRecord(env, record)
       .then((ok) => {
         hasUnsyncedSnapshot = !ok;
@@ -521,7 +666,7 @@ function ensureFlushListeners(): void {
 }
 
 /** Debounces snapshot uploads while batching rapid taps, and flushes synchronously if backgrounded. */
-export function schedulePushSync(payload: PushSyncPayload, delayMs = 400): void {
+export function schedulePushSync(payload: PushSyncPayload, delayMs = 600): void {
   if (typeof window === 'undefined') return;
   if (syncTimer !== null) {
     window.clearTimeout(syncTimer);
@@ -531,12 +676,14 @@ export function schedulePushSync(payload: PushSyncPayload, delayMs = 400): void 
     pendingPayload = null;
     lastKnownPayload = null;
     hasUnsyncedSnapshot = false;
+    mirrorSnapshotToSwCache(null);
     return;
   }
   warmPushRegistration();
   ensureFlushListeners();
   pendingPayload = payload;
   lastKnownPayload = payload;
+  mirrorSnapshotToSwCache(payload);
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
     pendingPayload = null;
@@ -545,18 +692,13 @@ export function schedulePushSync(payload: PushSyncPayload, delayMs = 400): void 
 }
 
 export async function unsubscribePush(): Promise<void> {
-  pendingPayload = null;
+  clearPendingSyncTimer();
   lastKnownPayload = null;
   hasUnsyncedSnapshot = false;
-  if (typeof window !== 'undefined') {
-    if (syncTimer !== null) {
-      window.clearTimeout(syncTimer);
-      syncTimer = null;
-    }
-    if (retryTimer !== null) {
-      window.clearTimeout(retryTimer);
-      retryTimer = null;
-    }
+  mirrorSnapshotToSwCache(null);
+  if (typeof window !== 'undefined' && retryTimer !== null) {
+    window.clearTimeout(retryTimer);
+    retryTimer = null;
   }
 
   const env = getPushEnv();
@@ -575,9 +717,24 @@ export async function unsubscribePush(): Promise<void> {
     // ignore unsubscribe errors
   }
 
-  saveSubCache(null);
+  saveVerifiedSub(null);
 
   if (env && endpoint) {
     deleteRemoteEndpoint(env, endpoint);
   }
+}
+
+/** Test-only reset for module state between unit test cases. */
+export function __resetPushSyncForTests(): void {
+  clearPendingSyncTimer();
+  if (typeof window !== 'undefined' && retryTimer !== null) {
+    window.clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  cachedSwReg = null;
+  sessionVerifiedSub = null;
+  inFlightEnsureSub = null;
+  lastKnownPayload = null;
+  hasUnsyncedSnapshot = false;
+  periodicSyncRegistered = false;
 }

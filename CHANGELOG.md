@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.2` — 2026-12-02
+### Android Closed-App Alerts 🔔
+- Fixed a bug where overlapping syncs accidentally cancelled your Android push connection.
+- Added on-device background checks for Android so care alerts still arrive even when server checks are delayed.
+
+---
+
 ## `v1.7.1` — 2026-11-30
 ### Notification Fixes 🔔
 - Fixed background alerts stopping after app updates or expired phone push subscriptions.

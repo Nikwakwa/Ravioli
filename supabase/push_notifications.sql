@@ -149,16 +149,18 @@ grant execute on function public.delete_push_subscription(text) to anon, authent
 
 -- =============================================================================
 -- Reliable 5-Minute Background Push Scheduler (Supabase pg_cron + pg_net)
--- GitHub Actions throttles frequent cron schedules to once every 6-10 hours.
--- Running pg_cron inside Supabase checks Oli every exact 5 minutes!
---
--- After running this file, run ONE line in SQL Editor (with your values):
---   select public.schedule_ravioli_push_cron(
---     'https://<YOUR_PROJECT_REF>.supabase.co',
---     '<YOUR_PUSH_CRON_SECRET>',
---     '<YOUR_SUPABASE_ANON_KEY>'
---   );
+-- Running this file in SQL Editor + deploying send-push automatically activates
+-- a 5-minute cron inside Supabase (send-push registers it automatically!).
 -- =============================================================================
+do $$
+begin
+  create extension if not exists pg_cron;
+  create extension if not exists pg_net;
+exception
+  when others then null;
+end;
+$$;
+
 drop function if exists public.schedule_ravioli_push_cron(text, text);
 
 create or replace function public.schedule_ravioli_push_cron(
@@ -169,7 +171,7 @@ create or replace function public.schedule_ravioli_push_cron(
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, net, cron
 as $$
 declare
   v_url     text := rtrim(trim(p_supabase_url), '/') || '/functions/v1/send-push';
@@ -183,9 +185,6 @@ begin
   if p_cron_secret is null or char_length(trim(p_cron_secret)) < 12 then
     raise exception 'Pass your PUSH_CRON_SECRET (at least 12 characters)';
   end if;
-
-  create extension if not exists pg_cron;
-  create extension if not exists pg_net;
 
   perform cron.unschedule(jobid)
   from cron.job

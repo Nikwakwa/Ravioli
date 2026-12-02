@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDefaultCatState } from './decayEngine';
 import { DEFAULT_NOTIFICATION_PREFS, loadNotificationPrefs, saveNotificationPrefs } from './notifications';
 import { buildPushRecord, bytesToBase64Url, normalizePushKey, urlBase64ToUint8Array } from './pushSync';
@@ -124,6 +124,137 @@ describe('loadNotificationPrefs auto-recovery', () => {
       expect(loadNotificationPrefs().enabled).toBe(false);
     } finally {
       Object.defineProperty(globalThis, 'window', { value: prevWin, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'Notification', { value: prevNotif, configurable: true, writable: true });
+    }
+  });
+});
+
+describe('subscribeAndSyncPush concurrency safety', () => {
+  it('shares a single in-flight subscribe() call and never unsubscribes a newly created FCM endpoint', async () => {
+    const { __resetPushSyncForTests, subscribeAndSyncPush } = await import('./pushSync');
+    __resetPushSyncForTests();
+
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const prevNav = (globalThis as { navigator?: unknown }).navigator;
+    const prevNotif = (globalThis as { Notification?: unknown }).Notification;
+    const prevFetch = globalThis.fetch;
+
+    const store = new Map<string, string>([
+      ['ravioli:v1:push_endpoint', 'https://fcm.googleapis.com/fcm/send/old-rotated-token'],
+    ]);
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, String(v)),
+      removeItem: (k: string) => store.delete(k),
+    };
+
+    const vapidKey = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
+    let subscribeCalls = 0;
+    let unsubscribeCalls = 0;
+    let activeSub: unknown = null;
+    const fetchUrls: string[] = [];
+
+    const mockReg = {
+      active: {},
+      pushManager: {
+        getSubscription: async () => activeSub,
+        subscribe: async (opts: { applicationServerKey: Uint8Array }) => {
+          subscribeCalls += 1;
+          if (subscribeCalls > 1) {
+            throw new Error('AbortError: concurrent subscribe in progress');
+          }
+          await new Promise((r) => setTimeout(r, 40));
+          const created = {
+            endpoint: 'https://fcm.googleapis.com/fcm/send/fresh-android-token',
+            options: { applicationServerKey: opts.applicationServerKey.buffer },
+            toJSON: () => ({
+              endpoint: 'https://fcm.googleapis.com/fcm/send/fresh-android-token',
+              keys: {
+                p256dh: vapidKey,
+                auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+              },
+            }),
+            unsubscribe: async () => {
+              unsubscribeCalls += 1;
+              activeSub = null;
+              return true;
+            },
+          };
+          activeSub = created;
+          return created;
+        },
+      },
+    };
+
+    try {
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-test-key');
+      vi.stubEnv('VITE_VAPID_PUBLIC_KEY', vapidKey);
+
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: mockStorage,
+          location: { origin: 'https://nikwakwa.github.io', href: 'https://nikwakwa.github.io/Ravioli/' },
+          PushManager: function PushManager() {},
+          Notification: { permission: 'granted' },
+          setTimeout,
+          clearTimeout,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+          serviceWorker: { ready: Promise.resolve(mockReg) },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'Notification', {
+        value: { permission: 'granted' },
+        configurable: true,
+        writable: true,
+      });
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetchUrls.push(String(input));
+        return new Response(null, { status: 204 });
+      }) as typeof fetch;
+
+      const payload = {
+        state: createDefaultCatState(),
+        prefs: { ...DEFAULT_NOTIFICATION_PREFS, enabled: true },
+        alerted: {
+          hunger: 'none' as const,
+          hydration: 'none' as const,
+          happiness: 'none' as const,
+          energy: 'none' as const,
+          hygiene: 'none' as const,
+        },
+        wokeUpAlerted: true,
+      };
+
+      // Fire two overlapping subscribeAndSyncPush calls simultaneously (Enable + background sync)
+      const [r1, r2] = await Promise.all([subscribeAndSyncPush(payload), subscribeAndSyncPush(payload)]);
+
+      expect(r1.ok).toBe(true);
+      expect(r2.ok).toBe(true);
+      expect(subscribeCalls).toBe(1);
+      expect(unsubscribeCalls).toBe(0);
+      expect(store.get('ravioli:v1:push_endpoint')).toBe(
+        'https://fcm.googleapis.com/fcm/send/fresh-android-token',
+      );
+      // Old rotated endpoint was deleted once, and fresh endpoint was upserted
+      expect(fetchUrls.some((u) => u.endsWith('/rpc/delete_push_subscription'))).toBe(true);
+      expect(fetchUrls.some((u) => u.endsWith('/rpc/upsert_push_subscription'))).toBe(true);
+    } finally {
+      __resetPushSyncForTests();
+      vi.unstubAllEnvs();
+      globalThis.fetch = prevFetch;
+      Object.defineProperty(globalThis, 'window', { value: prevWin, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true, writable: true });
       Object.defineProperty(globalThis, 'Notification', { value: prevNotif, configurable: true, writable: true });
     }
   });

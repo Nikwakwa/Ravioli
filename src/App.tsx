@@ -664,17 +664,6 @@ export function App() {
   const handleChangeNotifPrefs = (next: NotificationPrefs) => {
     saveNotificationPrefs(next);
     setNotifPrefs(next);
-    if (next.enabled && base) {
-      schedulePushSync(
-        {
-          state: base,
-          prefs: next,
-          alerted: loadAlertedMap(),
-          wokeUpAlerted: !live?.isSleeping,
-        },
-        300,
-      );
-    }
   };
 
   const handleCompleteOnboarding = (name: string) => {
@@ -699,7 +688,8 @@ export function App() {
     const res = await requestNotificationAccess();
     if (res === 'granted') {
       const next = { ...notifPrefs, enabled: true };
-      handleChangeNotifPrefs(next);
+      saveNotificationPrefs(next);
+      setNotifPrefs(next);
       void sendSystemNotification(
         '🔔 Oli notifications enabled!',
         'You can customize which alerts to receive anytime in the Menu.',

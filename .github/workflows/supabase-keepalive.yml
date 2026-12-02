@@ -6,8 +6,8 @@ name: Keep Supabase awake
 
 on:
   schedule:
-    # Off-peak minutes avoid GitHub Actions :00/:05/:15/:30 cron queue drops.
-    - cron: '3,18,33,48 * * * *'
+    # Triggers background Web Push checks and keeps Supabase active.
+    - cron: '*/5 * * * *'
   push:
     branches: [main]
     paths:

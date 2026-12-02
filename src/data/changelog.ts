@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.2',
+    date: '2026-12-02',
+    title: 'Android Closed-App Alerts 🔔',
+    changes: [
+      'Fixed a bug where overlapping syncs accidentally cancelled your Android push connection.',
+      'Added on-device background checks for Android so care alerts still arrive even when server checks are delayed.',
+    ],
+  },
+  {
     version: 'v1.7.1',
     date: '2026-11-30',
     title: 'Notification Fixes 🔔',
