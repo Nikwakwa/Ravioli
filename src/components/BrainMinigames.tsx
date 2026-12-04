@@ -27,6 +27,7 @@ export type BrainOutcomeReason =
   | 'decoy_tap'
   | 'wrong_box'
   | 'wrong_step'
+  | 'out_of_flips'
   | 'wrong_answer';
 
 export interface BrainGameCommonProps {
@@ -40,7 +41,7 @@ export interface BrainGameCommonProps {
 }
 
 /* ============================================================================
- * ACTIVE GAME: PEEK-A-BOO (6 spots, multi-boop reflex + decoy mouse in R2–R3)
+ * ACTIVE GAME: PEEK-A-BOO (6 spots, escalating boops + decoy mouse in R2–R3)
  * ==========================================================================*/
 export function PeekABooGame({
   round,
@@ -58,7 +59,6 @@ export function PeekABooGame({
   const [chancesLeft, setChancesLeft] = useState(MAX_PEEK_MISTAKES);
   const [boopedSpot, setBoopedSpot] = useState<number | null>(null);
   const [wrongSpot, setWrongSpot] = useState<number | null>(null);
-  const [lastMistakeWasDecoy, setLastMistakeWasDecoy] = useState(false);
 
   const boopsHitRef = useRef(0);
   const chancesLeftRef = useRef(MAX_PEEK_MISTAKES);
@@ -80,7 +80,6 @@ export function PeekABooGame({
     setChancesLeft(MAX_PEEK_MISTAKES);
     setBoopedSpot(null);
     setWrongSpot(null);
-    setLastMistakeWasDecoy(false);
     setActiveSpot(null);
     setDecoySpot(null);
     return () => {
@@ -91,9 +90,11 @@ export function PeekABooGame({
 
   useEffect(() => {
     if (roundFeedback !== null || finished) return;
-    const { peekMs, hideMs, hasDecoy } = getPeekTiming(round);
+    const { peekMs, hideMs, hasDecoy, baitChance } = getPeekTiming(round);
     let cancelled = false;
     let timerId: number | undefined;
+    let baitsShown = 0;
+    let lastWasBait = false;
 
     const clearCycle = () => {
       if (timerId !== undefined) {
@@ -111,12 +112,31 @@ export function PeekABooGame({
 
     const showNext = () => {
       const allIds = PEEK_SPOTS.map((s) => s.id);
+
+      // Occasional decoy-only fake-out in R2 & R3 (max 2 per round, never twice in a row)
+      if (hasDecoy && baitsShown < 2 && !lastWasBait && Math.random() < baitChance) {
+        baitsShown += 1;
+        lastWasBait = true;
+        const baitCandidates = allIds.filter((s) => s !== lastSpotRef.current);
+        const bait = baitCandidates[Math.floor(Math.random() * baitCandidates.length)] ?? 0;
+        lastSpotRef.current = bait;
+        setActiveSpot(null);
+        setDecoySpot(bait);
+
+        schedule(() => {
+          setDecoySpot(null);
+          schedule(showNext, hideMs);
+        }, Math.min(410, peekMs));
+        return;
+      }
+
+      lastWasBait = false;
       const candidates = allIds.filter((s) => s !== lastSpotRef.current);
       const next = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
       lastSpotRef.current = next;
       setActiveSpot(next);
 
-      if (hasDecoy && Math.random() < 0.7) {
+      if (hasDecoy && Math.random() < 0.78) {
         const decoyPool = allIds.filter((s) => s !== next);
         setDecoySpot(decoyPool[Math.floor(Math.random() * decoyPool.length)] ?? null);
       } else {
@@ -134,10 +154,10 @@ export function PeekABooGame({
     cycleTriggerRef.current = () => {
       setActiveSpot(null);
       setDecoySpot(null);
-      schedule(showNext, Math.min(200, hideMs));
+      schedule(showNext, Math.min(180, hideMs));
     };
 
-    schedule(showNext, 260);
+    schedule(showNext, 220);
 
     return () => {
       cancelled = true;
@@ -154,7 +174,6 @@ export function PeekABooGame({
       boopsHitRef.current = nextHits;
       setBoopsHit(nextHits);
       setBoopedSpot(spotId);
-      setLastMistakeWasDecoy(false);
 
       if (nextHits >= cfg.boopsRequired) {
         onRoundResult('hit', 'caught');
@@ -166,25 +185,32 @@ export function PeekABooGame({
       window.clearTimeout(boopFlashTimerRef.current);
       boopFlashTimerRef.current = window.setTimeout(() => {
         setBoopedSpot((cur) => (cur === spotId ? null : cur));
-      }, 240);
+      }, 220);
       cycleTriggerRef.current?.();
       return;
     }
 
-    const hitDecoy = decoySpot === spotId;
+    // Tapping the decoy toy mouse immediately ends the round!
+    if (decoySpot === spotId) {
+      setWrongSpot(spotId);
+      chancesLeftRef.current = 0;
+      setChancesLeft(0);
+      onRoundResult('miss', 'decoy_tap');
+      return;
+    }
+
     const remaining = Math.max(0, chancesLeftRef.current - 1);
     chancesLeftRef.current = remaining;
     setChancesLeft(remaining);
     setWrongSpot(spotId);
-    setLastMistakeWasDecoy(hitDecoy);
     vibrate(25);
     window.clearTimeout(wrongTimerRef.current);
     wrongTimerRef.current = window.setTimeout(() => {
       setWrongSpot((cur) => (cur === spotId ? null : cur));
-    }, 340);
+    }, 320);
 
     if (remaining <= 0) {
-      onRoundResult('miss', hitDecoy ? 'decoy_tap' : 'out_of_boops');
+      onRoundResult('miss', 'out_of_boops');
     } else {
       playSound('miss');
     }
@@ -198,7 +224,7 @@ export function PeekABooGame({
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950/10">
             <div
               style={{ width: `${(Math.max(0, timeLeft) / PEEK_A_BOO_ROUND_TIME_SEC) * 100}%` }}
-              className={`h-full transition-[width] duration-75 ${timeLeft <= 2.5 ? 'bg-rose-500' : 'bg-amber-500'}`}
+              className={`h-full transition-[width] duration-75 ${timeLeft <= 2.2 ? 'bg-rose-500' : 'bg-amber-500'}`}
             />
           </div>
           <div className="flex items-center justify-between px-0.5">
@@ -294,13 +320,11 @@ export function PeekABooGame({
                 ? missReason === 'timeout'
                   ? 'Time’s up!'
                   : missReason === 'decoy_tap'
-                    ? 'That was a toy mouse! 🐭'
+                    ? 'Tricked by the decoy mouse! 🐭'
                     : 'Out of tries!'
-                : lastMistakeWasDecoy
-                  ? 'Watch out — skip the toy mouse 🐭!'
-                  : cfg.hasDecoy
-                    ? 'Boop Oli 🐱 — ignore the decoy mouse 🐭!'
-                    : 'Boop Oli fast before he ducks away!'}
+                : cfg.hasDecoy
+                  ? 'Boop Oli 🐱 — don’t touch the mouse 🐭!'
+                  : 'Boop Oli fast before he ducks away!'}
           </span>
         </div>
       </div>
@@ -526,9 +550,10 @@ export function PawPatternGame({
 }
 
 /* ============================================================================
- * BRAIN GAME 2: BOX SHUFFLE (Cardboard shell game — Unlocks at Kitten)
+ * BRAIN GAME 2: BOX SHUFFLE (Cardboard shell game — 3 boxes in R1, 4 boxes in R2–R3)
  * ==========================================================================*/
-const SLOT_LEFT_PCT = [18, 50, 82] as const;
+const SLOT_LEFT_3 = [18, 50, 82] as const;
+const SLOT_LEFT_4 = [13.5, 37.8, 62.2, 86.5] as const;
 
 export function BoxShuffleGame({
   round,
@@ -541,8 +566,10 @@ export function BoxShuffleGame({
 }: BrainGameCommonProps) {
   const config = getBoxShuffleConfig(round);
   const [phase, setPhase] = useState<'reveal' | 'shuffling' | 'pick' | 'done'>('reveal');
-  // boxSlots[boxId] = current visual slot (0 = left, 1 = middle, 2 = right)
-  const [boxSlots, setBoxSlots] = useState<[number, number, number]>([0, 1, 2]);
+  // boxSlots[boxId] = current visual slot (0 .. boxCount-1)
+  const [boxSlots, setBoxSlots] = useState<number[]>(() =>
+    Array.from({ length: config.boxCount }, (_, i) => i),
+  );
   const [treatBoxId, setTreatBoxId] = useState<number>(1);
   const [pickedBoxId, setPickedBoxId] = useState<number | null>(null);
   const [swappingSlots, setSwappingSlots] = useState<[number, number] | null>(null);
@@ -550,11 +577,12 @@ export function BoxShuffleGame({
   useEffect(() => {
     if (finished) return;
     const cfg = getBoxShuffleConfig(round);
-    const startTreatBox = Math.floor(Math.random() * 3);
-    const swaps = generateShuffleSwaps(cfg.swaps);
+    const initialSlots = Array.from({ length: cfg.boxCount }, (_, i) => i);
+    const startTreatBox = Math.floor(Math.random() * cfg.boxCount);
+    const swaps = generateShuffleSwaps(cfg.swaps, cfg.boxCount, startTreatBox);
 
     setTreatBoxId(startTreatBox);
-    setBoxSlots([0, 1, 2]);
+    setBoxSlots(initialSlots);
     setPickedBoxId(null);
     setSwappingSlots(null);
     setPhase('reveal');
@@ -571,13 +599,13 @@ export function BoxShuffleGame({
 
     schedule(() => {
       setPhase('shuffling');
-      let currentSlots: [number, number, number] = [0, 1, 2];
+      let currentSlots = [...initialSlots];
 
       swaps.forEach(([slotA, slotB], stepIdx) => {
         schedule(() => {
           const boxA = currentSlots.findIndex((s) => s === slotA);
           const boxB = currentSlots.findIndex((s) => s === slotB);
-          const nextSlots: [number, number, number] = [...currentSlots];
+          const nextSlots = [...currentSlots];
           if (boxA !== -1 && boxB !== -1) {
             nextSlots[boxA] = slotB;
             nextSlots[boxB] = slotA;
@@ -586,14 +614,14 @@ export function BoxShuffleGame({
           setSwappingSlots([slotA, slotB]);
           setBoxSlots(nextSlots);
           playSound('pop');
-        }, stepIdx * cfg.swapMs + 140);
+        }, stepIdx * cfg.swapMs + 100);
       });
 
       schedule(() => {
         setSwappingSlots(null);
         setPhase('pick');
         onPauseTimer(false);
-      }, swaps.length * cfg.swapMs + 220);
+      }, swaps.length * cfg.swapMs + 180);
     }, cfg.revealMs);
 
     return () => {
@@ -610,6 +638,9 @@ export function BoxShuffleGame({
     onRoundResult(hit ? 'hit' : 'miss', hit ? 'caught' : 'wrong_box');
   };
 
+  const slotLeftPct = config.boxCount === 4 ? SLOT_LEFT_4 : SLOT_LEFT_3;
+  const boxWidthClass = config.boxCount === 4 ? 'w-[21.5%]' : 'w-[27%]';
+
   return (
     <div className="flex flex-col items-center gap-2.5">
       <div className="relative flex h-48 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 border-amber-900/12 bg-gradient-to-b from-[#fdf6ec] to-[#f4e6d0] p-3 shadow-inner">
@@ -621,7 +652,7 @@ export function BoxShuffleGame({
               className={`h-full transition-[width] duration-75 ${
                 phase !== 'pick'
                   ? 'bg-amber-400/50'
-                  : timeLeft <= 2.5
+                  : timeLeft <= 2.0
                     ? 'bg-rose-500'
                     : 'bg-amber-500'
               }`}
@@ -640,15 +671,15 @@ export function BoxShuffleGame({
                       : '📦 Wrong box!'}
             </span>
             <span className="text-[10px] font-extrabold text-amber-900/70">
-              {`${config.swaps} swaps`}
+              {`${config.boxCount} boxes · ${config.swaps} swaps`}
             </span>
           </div>
         </div>
 
-        {/* 3 Sliding Cardboard Boxes */}
+        {/* Sliding Cardboard Boxes */}
         <div className="relative my-auto h-24 w-full">
-          {[0, 1, 2].map((boxId) => {
-            const slot = boxSlots[boxId];
+          {Array.from({ length: config.boxCount }, (_, boxId) => {
+            const slot = boxSlots[boxId] ?? boxId;
             const hasTreat = boxId === treatBoxId;
             const isPicked = pickedBoxId === boxId;
             const lifted =
@@ -665,10 +696,10 @@ export function BoxShuffleGame({
                 onClick={() => handlePickBox(boxId)}
                 aria-label={`Cardboard box ${slot + 1}`}
                 style={{
-                  left: `${SLOT_LEFT_PCT[slot]}%`,
-                  transitionDuration: `${Math.max(220, config.swapMs - 40)}ms`,
+                  left: `${slotLeftPct[slot] ?? 50}%`,
+                  transitionDuration: `${Math.max(145, config.swapMs - 30)}ms`,
                 }}
-                className={`absolute top-1/2 flex h-20 w-[27%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-2xl transition-[left] ease-in-out ${
+                className={`absolute top-1/2 flex h-20 ${boxWidthClass} -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-2xl transition-[left] ease-in-out ${
                   phase === 'pick' ? 'cursor-pointer active:scale-95' : 'cursor-default'
                 }`}
               >
@@ -750,7 +781,9 @@ export function SnackMatchGame({
   const [phase, setPhase] = useState<'preview' | 'playing'>('preview');
   const [flippedUids, setFlippedUids] = useState<string[]>([]);
   const [matchedPairIds, setMatchedPairIds] = useState<string[]>([]);
+  const [mistakesLeft, setMistakesLeft] = useState<number>(config.maxMistakes);
   const [locked, setLocked] = useState(false);
+  const mistakesLeftRef = useRef<number>(config.maxMistakes);
   const mismatchTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -761,6 +794,8 @@ export function SnackMatchGame({
     setPhase('preview');
     setFlippedUids([]);
     setMatchedPairIds([]);
+    mistakesLeftRef.current = cfg.maxMistakes;
+    setMistakesLeft(cfg.maxMistakes);
     setLocked(false);
     onPauseTimer(true);
 
@@ -798,22 +833,35 @@ export function SnackMatchGame({
         onRoundResult('hit', 'caught');
       }
     } else {
+      const remaining = Math.max(0, mistakesLeftRef.current - 1);
+      mistakesLeftRef.current = remaining;
+      setMistakesLeft(remaining);
       setLocked(true);
       window.clearTimeout(mismatchTimerRef.current);
-      mismatchTimerRef.current = window.setTimeout(() => {
-        setFlippedUids([]);
-        setLocked(false);
-      }, 500);
+
+      if (remaining <= 0) {
+        vibrate(30);
+        mismatchTimerRef.current = window.setTimeout(() => {
+          onRoundResult('miss', 'out_of_flips');
+        }, 360);
+      } else {
+        playSound('miss');
+        vibrate(18);
+        mismatchTimerRef.current = window.setTimeout(() => {
+          setFlippedUids([]);
+          setLocked(false);
+        }, 520);
+      }
     }
   };
 
-  const gridColsClass =
-    config.columns === 2 ? 'grid-cols-2 max-w-[200px]' : config.columns === 3 ? 'grid-cols-3 max-w-[260px]' : 'grid-cols-4';
+  const gridColsClass = config.columns === 3 ? 'grid-cols-3 max-w-[260px]' : 'grid-cols-4';
+  const cardSizeClass = config.pairs >= 6 ? 'h-12 text-xl' : 'h-14 text-2xl';
 
   return (
     <div className="flex flex-col items-center gap-2.5">
       <div className="relative flex min-h-52 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 border-amber-900/12 bg-gradient-to-b from-[#fdf6ec] to-[#f4e6d0] p-3 shadow-inner">
-        {/* Top bar: countdown + pair counter */}
+        {/* Top bar: countdown + pair counter + flips left */}
         <div className="flex flex-col gap-1.5">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950/10">
             <div
@@ -831,9 +879,20 @@ export function SnackMatchGame({
             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-800">
               {`Pairs: ${matchedPairIds.length}/${config.pairs}`}
             </span>
-            <span className="text-[10px] font-extrabold text-amber-900/70">
-              {phase === 'preview' ? '👀 Memorize!' : '🃏 Match all pairs'}
-            </span>
+            <div className="flex items-center gap-1" aria-label={`${mistakesLeft} misses left`}>
+              {Array.from({ length: config.maxMistakes }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`flex h-4.5 w-4.5 items-center justify-center rounded-full text-[10px] transition-all ${
+                    i < mistakesLeft
+                      ? 'bg-amber-500/20 text-amber-900 ring-1 ring-amber-500/40'
+                      : 'bg-amber-950/5 text-amber-950/25 grayscale'
+                  }`}
+                >
+                  🐾
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -851,7 +910,7 @@ export function SnackMatchGame({
                 disabled={phase !== 'playing' || isFaceUp || locked || roundFeedback !== null || finished}
                 onClick={() => handleFlipCard(card)}
                 aria-label={isFaceUp ? card.label : 'Hidden snack card'}
-                className={`flex h-14 items-center justify-center rounded-xl border-2 text-2xl transition-all duration-200 ${
+                className={`flex ${cardSizeClass} items-center justify-center rounded-xl border-2 transition-all duration-200 ${
                   isMatched
                     ? 'border-emerald-400 bg-emerald-50 shadow-2xs scale-95'
                     : isFaceUp
@@ -874,10 +933,14 @@ export function SnackMatchGame({
               : roundFeedback === 'miss'
                 ? missReason === 'timeout'
                   ? 'Time’s up!'
-                  : 'Almost had it!'
+                  : missReason === 'out_of_flips'
+                    ? 'Too many wrong flips!'
+                    : 'Almost had it!'
                 : phase === 'preview'
-                  ? 'Quick peek — remember the spots!'
-                  : 'Flip two matching cards!'}
+                  ? 'Quick peek — memorize the spots!'
+                  : mistakesLeft === 1
+                    ? 'Last chance — don’t miss!'
+                    : 'Flip two matching cards!'}
           </span>
         </div>
       </div>

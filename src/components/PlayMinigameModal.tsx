@@ -40,11 +40,29 @@ import {
 } from './BrainMinigames';
 
 export const MINIGAME_ROUND_TIME_SEC = 10.0;
-export const FEATHER_ROUND_TIME_SEC = 10.0;
-export const LASER_ROUND_TIME_SEC = 5.0;
-export const TAIL_ROUND_TIME_SEC = 8.0;
+export const FEATHER_ROUND_TIME_SEC = 6.0;
+export const LASER_ROUND_TIME_SEC = 4.5;
+export const TAIL_ROUND_TIME_SEC = 6.0;
 export const MAX_LASER_POUNCES = 3;
-export const LASER_HIT_RADIUS_PX = 26;
+export const LASER_HIT_RADIUS_PX = 22;
+
+function pickFeatherCenter(roundIdx: number, prevCenter: number): number {
+  if (roundIdx <= 0) return 50;
+  return prevCenter <= 50
+    ? 64 + Math.round(Math.random() * 10)
+    : 26 + Math.round(Math.random() * 10);
+}
+
+function pickTailStartAngle(): number {
+  return Math.round(135 + Math.random() * 90);
+}
+
+function pickLaserStartPos(): { x: number; y: number } {
+  return {
+    x: Math.round(22 + Math.random() * 56),
+    y: Math.round(26 + Math.random() * 48),
+  };
+}
 
 function getRoundDurationSec(actionId?: string, roundIdx: number = 0): number {
   switch (actionId) {
@@ -134,9 +152,11 @@ export function PlayMinigameModal({
     () => pickTriviaQuestions(MINIGAME_ROUNDS, loadSeenTriviaIds()).questions,
   );
 
-  // Feather Pounce position state (0..100%)
+  // Feather Pounce position & shifting sweet-spot center (0..100%)
   const [featherPos, setFeatherPos] = useState(12);
+  const [featherCenter, setFeatherCenter] = useState(50);
   const posRef = useRef(12);
+  const featherCenterRef = useRef(50);
   const dirRef = useRef<1 | -1>(1);
 
   // Tail Spin continuous unwrapped angle (deg, 0 = top 12 o'clock; never modulo-wrapped so rotation never snaps)
@@ -191,22 +211,27 @@ export function PlayMinigameModal({
     pounceCooldownRef.current = false;
     roundLockedRef.current = false;
 
-    posRef.current = 12;
-    dirRef.current = 1;
-    setFeatherPos(12);
+    const nextCenter = pickFeatherCenter(roundIdx, featherCenterRef.current);
+    featherCenterRef.current = nextCenter;
+    setFeatherCenter(nextCenter);
+    posRef.current = nextCenter > 50 ? 10 : 90;
+    dirRef.current = posRef.current < 50 ? 1 : -1;
+    setFeatherPos(posRef.current);
 
-    tailAngleRef.current = 180;
+    const startTail = pickTailStartAngle();
+    tailAngleRef.current = startTail;
     tailDirRef.current = roundIdx % 2 === 1 ? -1 : 1;
-    setTailAngle(180);
+    setTailAngle(startTail);
 
     setCaughtPos(null);
     setMissPaws([]);
-    laserPosRef.current = { x: 50, y: 50 };
-    setLaserPos({ x: 50, y: 50 });
+    const startLaser = pickLaserStartPos();
+    laserPosRef.current = startLaser;
+    setLaserPos(startLaser);
     const angle = Math.random() * 2 * Math.PI;
-    const speed = 65 + roundIdx * 40;
+    const speed = 85 + roundIdx * 50;
     laserVelRef.current = { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
-    laserNextTurnRef.current = performance.now() + 380 + Math.random() * 400;
+    laserNextTurnRef.current = performance.now() + 260 + Math.random() * 300;
   };
 
   // Reset state whenever a new minigame action opens
@@ -283,7 +308,7 @@ export function PlayMinigameModal({
       } else if ((e.key === ' ' || e.key === 'Enter') && roundFeedback === null && !finished) {
         if (isFeather) {
           e.preventDefault();
-          const hit = isFeatherInSweetSpot(posRef.current, round);
+          const hit = isFeatherInSweetSpot(posRef.current, round, featherCenterRef.current);
           advanceRound(hit ? 'hit' : 'miss', hit ? 'caught' : 'miss_tap');
         } else if (isTail) {
           e.preventDefault();
@@ -303,10 +328,10 @@ export function PlayMinigameModal({
     let frameId = 0;
     let lastTs = performance.now();
 
-    // Speed scaling per round
-    const featherSpeed = 95 + round * 24; // % per second
-    const tailSpeed = 195 + round * 45; // deg per second (R1: 195, R2: 240, R3: 285)
-    const laserBaseSpeed = 65 + round * 40; // % per second (R1: 65, R2: 105, R3: 145)
+    // Speed scaling per round (crisp adult pacing)
+    const featherSpeed = 112 + round * 30; // % per second (R1: 112, R2: 142, R3: 172)
+    const tailSpeed = 235 + round * 68; // deg per second (R1: 235, R2: 303, R3: 371)
+    const laserBaseSpeed = 85 + round * 50; // % per second (R1: 85, R2: 135, R3: 185)
 
     const step = (ts: number) => {
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
@@ -353,14 +378,14 @@ export function PlayMinigameModal({
         const MIN_Y = 14;
         const MAX_Y = 86;
 
-        // Erratic darting heading jitter for laser pointer
+        // Erratic darting heading jitter for laser pointer (sharper jukes in R2–R3)
         if (ts >= laserNextTurnRef.current) {
           const newAngle = Math.random() * 2 * Math.PI;
           laserVelRef.current = {
             vx: Math.cos(newAngle) * laserBaseSpeed,
             vy: Math.sin(newAngle) * laserBaseSpeed,
           };
-          laserNextTurnRef.current = ts + 320 + Math.random() * 420;
+          laserNextTurnRef.current = ts + (280 - round * 35) + Math.random() * (320 - round * 50);
         }
 
         let nx = laserPosRef.current.x + laserVelRef.current.vx * dt;
@@ -449,29 +474,34 @@ export function PlayMinigameModal({
         pouncesLeftRef.current = MAX_LASER_POUNCES;
         setPouncesLeft(MAX_LASER_POUNCES);
 
-        // Reset feather starting side
-        posRef.current = Math.random() < 0.5 ? 10 : 90;
+        // Shift feather zone to the opposite side and launch from the far end
+        const nextCenter = pickFeatherCenter(nextRound, featherCenterRef.current);
+        featherCenterRef.current = nextCenter;
+        setFeatherCenter(nextCenter);
+        posRef.current = nextCenter > 50 ? 10 : 90;
         dirRef.current = posRef.current < 50 ? 1 : -1;
         setFeatherPos(posRef.current);
 
-        // Reset tail starting position & alternate spin direction each round
+        // Randomize tail starting position & alternate spin direction each round
         tailDirRef.current = nextRound % 2 === 1 ? -1 : 1;
-        tailAngleRef.current = 180;
-        setTailAngle(180);
+        const startTail = pickTailStartAngle();
+        tailAngleRef.current = startTail;
+        setTailAngle(startTail);
 
-        laserPosRef.current = { x: 50, y: 50 };
-        setLaserPos({ x: 50, y: 50 });
-        const speed = 65 + nextRound * 40;
+        const startLaser = pickLaserStartPos();
+        laserPosRef.current = startLaser;
+        setLaserPos(startLaser);
+        const speed = 85 + nextRound * 50;
         const angle = Math.random() * 2 * Math.PI;
         laserVelRef.current = { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
-        laserNextTurnRef.current = performance.now() + 350 + Math.random() * 400;
+        laserNextTurnRef.current = performance.now() + 240 + Math.random() * 280;
       }, roundPauseMs);
     }
   };
 
   const handleFeatherPounce = () => {
     if (roundFeedback !== null || finished) return;
-    const hit = isFeatherInSweetSpot(posRef.current, round);
+    const hit = isFeatherInSweetSpot(posRef.current, round, featherCenterRef.current);
     advanceRound(hit ? 'hit' : 'miss', hit ? 'caught' : 'miss_tap');
   };
 
@@ -528,7 +558,7 @@ export function PlayMinigameModal({
 
   const hitsSoFar = results.filter((r) => r === 'hit').length;
   const reward = computeMinigameReward(hitsSoFar, MINIGAME_ROUNDS);
-  const sweetSpot = getFeatherSweetSpot(round);
+  const sweetSpot = getFeatherSweetSpot(round, featherCenter);
   const tailCatchZone = getTailCatchZone(round);
 
   const headerEmoji = isFeather
@@ -835,7 +865,7 @@ export function PlayMinigameModal({
                         width: `${(Math.max(0, timeLeft) / FEATHER_ROUND_TIME_SEC) * 100}%`,
                       }}
                       className={`h-full transition-[width] duration-75 ${
-                        timeLeft <= 3.0 ? 'bg-rose-500' : 'bg-amber-500'
+                        timeLeft <= 2.0 ? 'bg-rose-500' : 'bg-amber-500'
                       }`}
                     />
                   </div>

@@ -4,6 +4,14 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.5` — 2026-12-04
+### Spicier Minigames 🎯
+- Tightened Active minigames: smaller shifting pounce zones, faster spins and laser jukes, plus instant-fail decoy mice in Peek-a-Boo.
+- Ramped up Brain minigames: 4-box fast shuffles, 4 → 5 → 7 Paw Pattern steps, and 3 → 4 → 6 Snack Match pairs with limited wrong flips.
+- Rewrote Cat Trivia with realistic choices and a 10s timer so 3/3 takes real cat smarts.
+
+---
+
 ## `v1.7.4` — 2026-12-04
 ### Seasonal Decor & Coffee Table Cleanup 🎄
 - Seasonal Room Decor items (Christmas tree, pumpkins, spring tulips) are now only available and displayed during their real season.

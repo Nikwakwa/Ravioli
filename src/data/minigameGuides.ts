@@ -7,35 +7,35 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
   peek_a_boo: {
     steps: [
       { emoji: '🐱', text: 'Tap Oli whenever he peeks out from a hiding spot.' },
-      { emoji: '🎯', text: 'Score 3 boops before time runs out (3 tries per round).' },
-      { emoji: '🐭', text: 'In Rounds 2 & 3, ignore the decoy toy mouse!' },
+      { emoji: '🎯', text: 'Land 3 → 4 → 5 boops before time runs out (2 tries per round).' },
+      { emoji: '🐭', text: 'Never tap the decoy mouse — one tap ends the round!' },
     ],
   },
   feather_wand: {
     steps: [
       { emoji: '🪶', text: 'Watch the feather zip back and forth.' },
       { emoji: '🐾', text: 'Tap POUNCE while it’s inside the green zone.' },
-      { emoji: '⚡', text: 'The green zone shrinks and speeds up each round.' },
+      { emoji: '⚡', text: 'The green zone shrinks, shifts, and speeds up each round.' },
     ],
   },
   tail_chase: {
     steps: [
       { emoji: '🌀', text: 'Watch Oli’s tail tip spin around the circle.' },
       { emoji: '🐾', text: 'Tap NAB TAIL when the white tip hits the green arc.' },
-      { emoji: '💫', text: 'It spins faster and flips direction each round.' },
+      { emoji: '💫', text: 'The arc shrinks and spins faster in reverse each round.' },
     ],
   },
   laser_pointer: {
     steps: [
       { emoji: '🔴', text: 'Track the red laser dot darting across the rug.' },
       { emoji: '🐾', text: 'Tap directly on the dot to pounce on it.' },
-      { emoji: '⏱️', text: 'You get 3 pounces and 5 seconds per round!' },
+      { emoji: '⏱️', text: 'You get 3 pounces and 4.5 seconds per round!' },
     ],
   },
   box_shuffle: {
     steps: [
       { emoji: '👀', text: 'Watch which cardboard box hides Oli’s treat.' },
-      { emoji: '📦', text: 'Keep your eyes on it while the boxes swap.' },
+      { emoji: '📦', text: 'Follow it closely — Rounds 2 & 3 add a 4th box and faster swaps!' },
       { emoji: '🐾', text: 'Tap the box hiding the treat once they stop.' },
     ],
   },
@@ -43,20 +43,20 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
     steps: [
       { emoji: '👀', text: 'Watch which pillows Oli taps in order.' },
       { emoji: '🐾', text: 'Tap the same pillows back in the exact sequence.' },
-      { emoji: '📈', text: 'Each round adds one more step (3 → 4 → 5).' },
+      { emoji: '📈', text: 'Each round speeds up and adds more steps (4 → 5 → 7).' },
     ],
   },
   snack_match: {
     steps: [
       { emoji: '👀', text: 'Memorize the snacks during the quick opening peek.' },
-      { emoji: '🃏', text: 'Flip two cards at a time to match every pair.' },
-      { emoji: '📈', text: 'More pairs appear each round (2 → 3 → 4).' },
+      { emoji: '🃏', text: 'Flip two cards at a time — watch your limited wrong flips!' },
+      { emoji: '📈', text: 'More pairs appear each round (3 → 4 → 6).' },
     ],
   },
   cat_trivia: {
     steps: [
-      { emoji: '🧠', text: 'Answer 3 quick questions about cats and Oli.' },
-      { emoji: '✅', text: 'Tap the best answer before the 15s timer runs out.' },
+      { emoji: '🧠', text: 'Answer 3 tricky questions about cats and Oli.' },
+      { emoji: '✅', text: 'Tap the best answer before the 10s timer runs out.' },
       { emoji: '✨', text: 'Read a fun cat fact after each question.' },
     ],
   },

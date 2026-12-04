@@ -524,21 +524,31 @@ export function computeMinigameReward(hits: number, totalRounds: number = MINIGA
   return { bonusJoy: 0, churuPoints: 0, tier: 'good' };
 }
 
-export function getFeatherSweetSpot(roundIndex: number): { min: number; max: number } {
-  // Slightly tighter sweet spot each round (Round 1: 32–68%, Round 2: 35–65%, Round 3: 38–62%)
-  const shrink = Math.min(2, Math.max(0, roundIndex)) * 3;
-  return { min: 32 + shrink, max: 68 - shrink };
+export function getFeatherSweetSpot(
+  roundIndex: number,
+  centerPct: number = 50,
+): { min: number; max: number } {
+  // Tighter sweet spot each round (Round 1: 22% wide, Round 2: 16% wide, Round 3: 13% wide)
+  const idx = Math.min(2, Math.max(0, roundIndex));
+  const half = idx === 0 ? 11 : idx === 1 ? 8 : 6.5;
+  const safeCenter = Math.min(84 - half, Math.max(16 + half, centerPct));
+  return { min: safeCenter - half, max: safeCenter + half };
 }
 
-export function isFeatherInSweetSpot(positionPct: number, roundIndex: number): boolean {
-  const { min, max } = getFeatherSweetSpot(roundIndex);
+export function isFeatherInSweetSpot(
+  positionPct: number,
+  roundIndex: number,
+  centerPct: number = 50,
+): boolean {
+  const { min, max } = getFeatherSweetSpot(roundIndex, centerPct);
   return positionPct >= min && positionPct <= max;
 }
 
 export function getTailCatchZone(roundIndex: number): { centerDeg: number; halfSpanDeg: number } {
-  // Top of the circle (0°) where Oli's paws wait; slightly tighter arc each round (R1: ±38°, R2: ±33°, R3: ±28°)
-  const shrink = Math.min(2, Math.max(0, roundIndex)) * 5;
-  return { centerDeg: 0, halfSpanDeg: 38 - shrink };
+  // Top of the circle (0°) where Oli's paws wait; tighter arc each round (R1: ±23°, R2: ±17°, R3: ±13°)
+  const idx = Math.min(2, Math.max(0, roundIndex));
+  const halfSpanDeg = idx === 0 ? 23 : idx === 1 ? 17 : 13;
+  return { centerDeg: 0, halfSpanDeg };
 }
 
 export function isTailInCatchZone(angleDeg: number, roundIndex: number): boolean {

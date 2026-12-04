@@ -7,6 +7,16 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.5',
+    date: '2026-12-04',
+    title: 'Spicier Minigames 🎯',
+    changes: [
+      'Tightened Active minigames: smaller shifting pounce zones, faster spins and laser jukes, plus instant-fail decoy mice in Peek-a-Boo.',
+      'Ramped up Brain minigames: 4-box fast shuffles, 4 → 5 → 7 Paw Pattern steps, and 3 → 4 → 6 Snack Match pairs with limited wrong flips.',
+      'Rewrote Cat Trivia with realistic choices and a 10s timer so 3/3 takes real cat smarts.',
+    ],
+  },
+  {
     version: 'v1.7.4',
     date: '2026-12-04',
     title: 'Seasonal Decor & Coffee Table Cleanup 🎄',
