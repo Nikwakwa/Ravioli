@@ -4,6 +4,14 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.3` — 2026-12-03
+### Android Push Reconnect & Status 🔔
+- Automatically replaces expired Android push connections so phones that dropped off start getting alerts again.
+- Added a live connection indicator in Menu → Alerts to confirm your phone is linked for closed-app alerts.
+- Added a 5-second Closed-App Test button so you can lock your phone and verify lock-screen banners.
+
+---
+
 ## `v1.7.2` — 2026-12-02
 ### Android Closed-App Alerts 🔔
 - Fixed a bug where overlapping syncs accidentally cancelled your Android push connection.

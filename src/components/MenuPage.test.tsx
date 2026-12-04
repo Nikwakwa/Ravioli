@@ -188,6 +188,26 @@ describe('MenuPage Server Rendering & Content', () => {
     expect(html).toContain('Ravioli App Version');
     expect(html).toContain('Release notes &amp; updates');
   });
+
+  it('renders both immediate and closed-app test buttons when initialTab is notifications', () => {
+    const html = renderToString(
+      <MenuPage
+        onClose={vi.fn()}
+        initialTab="notifications"
+        live={mockLive}
+        onTogglePause={vi.fn()}
+        notifPrefs={defaultNotifPrefs}
+        onToggleMasterNotifications={vi.fn()}
+        onChangeNotifPrefs={vi.fn()}
+        onTestNotification={vi.fn()}
+        onTestClosedNotification={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('Notifications Active');
+    expect(html).toContain('Send Test Notification');
+    expect(html).toContain('Test Closed-App Alert (5s delay)');
+  });
 });
 
 describe('StatusHUD Simplified Layout', () => {

@@ -34,7 +34,7 @@ import {
   stageIndex,
 } from '../utils/lifeStage';
 import { CRITICAL_THRESHOLD, type NotificationPrefs } from '../utils/notifications';
-import { isIosDevice, isPushConfigured, isStandalonePwa } from '../utils/pushSync';
+import { isIosDevice, isPushConfigured, isStandalonePwa, usePushStatus } from '../utils/pushSync';
 import {
   BADGES,
   countEarnedMedals,
@@ -64,6 +64,7 @@ export interface MenuPageProps {
   onToggleMasterNotifications: () => void;
   onChangeNotifPrefs: (next: NotificationPrefs) => void;
   onTestNotification: () => void;
+  onTestClosedNotification?: () => void;
 }
 
 export function MenuPage({
@@ -81,6 +82,7 @@ export function MenuPage({
   onToggleMasterNotifications,
   onChangeNotifPrefs,
   onTestNotification,
+  onTestClosedNotification,
 }: MenuPageProps) {
   const [activeTab, setActiveTab] = useState<MenuTab>(initialTab);
   const [editingName, setEditingName] = useState(false);
@@ -92,6 +94,7 @@ export function MenuPage({
 
   useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
   const badgeState = useBadges();
+  const pushStatus = usePushStatus();
   // Snapshot which badges were unseen when entering Menu so they stay marked "NEW" while you read them.
   const [highlightedBadges, setHighlightedBadges] = useState<string[]>(() =>
     Array.from(new Set([...highlightBadgeIds, ...(badgeState.unseenIds ?? [])])),
@@ -122,11 +125,15 @@ export function MenuPage({
 
   const handleCopyDiagnostics = async () => {
     const statsSummary = STAT_KEYS.map((k) => `${k}: ${Math.round(live[k])}`).join(', ');
+    const pushDiag = notifPrefs.enabled
+      ? `${pushStatus.state}${pushStatus.reason ? ` (${pushStatus.reason})` : ''}`
+      : 'muted';
     const text = `Ravioli ${APP_VERSION}
 Caretaker: ${playerName}
 Cat: Oli (Stage: ${stageMeta.label}, Lives: ${live.livesLeft}/9, Paused: ${live.isPaused ? 'Yes' : 'No'})
 Stats: ${statsSummary}
 Medals: ${medals.total}/${maxMedals} (${medals.gold}🥇 ${medals.silver}🥈 ${medals.bronze}🥉)
+Alerts: ${pushDiag}
 Time: ${new Date().toISOString()}`;
 
     try {
@@ -935,15 +942,47 @@ Time: ${new Date().toISOString()}`;
               </p>
             )}
 
-            {/* Test Alert Button */}
-            {notifPrefs.enabled && (
-              <button
-                type="button"
-                onClick={onTestNotification}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border border-amber-900/10 bg-amber-100/60 py-2.5 text-xs font-bold text-amber-950 active:scale-95 hover:bg-amber-100"
+            {/* Live Background Push Connection Status */}
+            {notifPrefs.enabled && isPushConfigured() && pushStatus.state !== 'idle' && (
+              <div
+                className={`rounded-xl border px-3 py-2 text-[11px] font-semibold ${
+                  pushStatus.state === 'connected'
+                    ? 'border-emerald-500/25 bg-emerald-50 text-emerald-900'
+                    : pushStatus.state === 'syncing'
+                      ? 'border-amber-500/25 bg-amber-50 text-amber-900'
+                      : 'border-rose-400/35 bg-rose-50 text-rose-900'
+                }`}
               >
-                <span>🔔 Send Test Notification</span>
-              </button>
+                {pushStatus.state === 'connected' && (
+                  <span>🟢 Background alerts connected on this phone</span>
+                )}
+                {pushStatus.state === 'syncing' && <span>🟠 Connecting background alerts…</span>}
+                {pushStatus.state === 'error' && (
+                  <span>🔴 Background alerts not connected: {pushStatus.message}</span>
+                )}
+              </div>
+            )}
+
+            {/* Test Alert Buttons */}
+            {notifPrefs.enabled && (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={onTestNotification}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-amber-900/10 bg-amber-100/60 py-2.5 text-xs font-bold text-amber-950 active:scale-95 hover:bg-amber-100"
+                >
+                  <span>🔔 Send Test Notification</span>
+                </button>
+                {onTestClosedNotification && (
+                  <button
+                    type="button"
+                    onClick={onTestClosedNotification}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border border-amber-900/10 bg-white py-2 text-[11px] font-bold text-amber-900 active:scale-95 hover:bg-amber-50"
+                  >
+                    <span>🔒 Test Closed-App Alert (5s delay)</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {!notifPrefs.enabled && (

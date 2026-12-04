@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { CatState } from '../types';
 import { computeLiveStats } from './decayEngine';
 import { timeoutSignal } from './net';
@@ -9,6 +10,9 @@ import {
 } from './notifications';
 
 const LS_PUSH_ENDPOINT = 'ravioli:v1:push_endpoint';
+const LS_PUSH_SUB_GEN = 'ravioli:v1:push_sub_gen';
+/** Bumping this rotates out dead cached FCM tokens from pre-v1.7.2 races once automatically. */
+const CURRENT_PUSH_SUB_GEN = '2';
 const BG_STATE_CACHE = 'ravioli-bg-state-v1';
 const BG_STATE_URL = '/__ravioli_oli_state__.json';
 
@@ -31,6 +35,58 @@ export interface PushSubscriptionRecord {
   icon_url: string;
   badge_url: string;
   updated_at: string;
+}
+
+export interface PushConnectionStatus {
+  state: 'idle' | 'syncing' | 'connected' | 'error';
+  reason?: string;
+  message?: string;
+}
+
+const SERVER_PUSH_STATUS: PushConnectionStatus = { state: 'idle' };
+let currentPushStatus: PushConnectionStatus = SERVER_PUSH_STATUS;
+const statusListeners = new Set<() => void>();
+
+function setPushStatus(next: PushConnectionStatus): void {
+  if (
+    currentPushStatus.state === next.state &&
+    currentPushStatus.reason === next.reason &&
+    currentPushStatus.message === next.message
+  ) {
+    return;
+  }
+  currentPushStatus = next;
+  for (const listener of statusListeners) listener();
+}
+
+export function describePushFailure(reason?: string): string {
+  switch (reason) {
+    case 'ios_install_required':
+      return 'Add Ravioli to your Home Screen first.';
+    case 'permission_denied':
+      return 'Allow notifications in your phone and browser settings.';
+    case 'sw_timeout':
+      return 'Background worker is still starting — tap Send Test Notification.';
+    case 'server_error':
+      return 'Couldn’t reach the alert server — check your internet connection.';
+    case 'unsupported':
+      return 'This browser doesn’t support background push alerts.';
+    default:
+      return 'Browser blocked push setup (if using Brave, turn on Google services for push in Privacy settings).';
+  }
+}
+
+export function getPushStatus(): PushConnectionStatus {
+  return currentPushStatus;
+}
+
+function subscribePushStatus(listener: () => void): () => void {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+export function usePushStatus(): PushConnectionStatus {
+  return useSyncExternalStore(subscribePushStatus, getPushStatus, () => SERVER_PUSH_STATUS);
 }
 
 interface VerifiedSubKeys {
@@ -145,6 +201,25 @@ function hasMatchingServerKey(sub: PushSubscription, expectedKey: Uint8Array): b
   return true;
 }
 
+function getSavedSubGen(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(LS_PUSH_SUB_GEN);
+  } catch {
+    return null;
+  }
+}
+
+function saveSubGen(gen: string | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (gen) window.localStorage.setItem(LS_PUSH_SUB_GEN, gen);
+    else window.localStorage.removeItem(LS_PUSH_SUB_GEN);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function getReadyServiceWorker(timeoutMs = 8000): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   if (cachedSwReg?.active) return cachedSwReg;
@@ -236,6 +311,11 @@ export function warmPushRegistration(): void {
     const env = getPushEnv();
     if (!env) return;
     try {
+      if (getSavedSubGen() !== CURRENT_PUSH_SUB_GEN) {
+        // Defer populating sessionVerifiedSub until subscribeAndSyncPush rotates to generation 2.
+        sessionVerifiedSub = null;
+        return;
+      }
       const sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sessionVerifiedSub = null;
@@ -254,6 +334,19 @@ export function warmPushRegistration(): void {
       // ignore
     }
   })();
+}
+
+/** Asks the active Service Worker to fire a real background notification after `delayMs` (default 5s). */
+export async function scheduleDelayedSwTest(delayMs = 5000): Promise<boolean> {
+  if (!isPushSupported()) return false;
+  try {
+    const reg = await getReadyServiceWorker(4000);
+    if (!reg?.active) return false;
+    reg.active.postMessage({ type: 'OLI_DELAYED_TEST', delayMs });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function buildPushRecord(
@@ -300,6 +393,7 @@ function saveVerifiedSub(sub: VerifiedSubKeys | null): void {
     if (typeof window === 'undefined') return;
     if (sub) {
       window.localStorage.setItem(LS_PUSH_ENDPOINT, sub.endpoint);
+      saveSubGen(CURRENT_PUSH_SUB_GEN);
     } else {
       window.localStorage.removeItem(LS_PUSH_ENDPOINT);
     }
@@ -460,7 +554,8 @@ function armGestureResubscribe(): void {
         const record = buildPushRecord(res.keys.endpoint, res.keys.p256dh, res.keys.auth, latest);
         const ok = await upsertPushRecord(env, record).catch(() => false);
         hasUnsyncedSnapshot = !ok;
-        if (!ok) scheduleRetry();
+        if (ok) setPushStatus({ state: 'connected' });
+        else scheduleRetry();
       });
     } catch {
       // ignore
@@ -484,16 +579,26 @@ function armGestureResubscribe(): void {
 function ensureBrowserSubscription(
   reg: ServiceWorkerRegistration,
   env: { url: string; anonKey: string; vapidPublicKey: string },
+  forceResubscribe = false,
 ): Promise<EnsureSubResult> {
-  if (inFlightEnsureSub) return inFlightEnsureSub;
+  if (inFlightEnsureSub && !forceResubscribe) return inFlightEnsureSub;
 
-  const task = (async (): Promise<EnsureSubResult> => {
+  const run = async (): Promise<EnsureSubResult> => {
+    if (inFlightEnsureSub) {
+      await inFlightEnsureSub.catch(() => undefined);
+    }
     const prevEndpoint = getSavedPushEndpoint();
     const applicationServerKey = urlBase64ToUint8Array(env.vapidPublicKey);
     let sub = await reg.pushManager.getSubscription();
 
-    // Only unsubscribe an existing subscription if its VAPID public key genuinely changed.
-    if (sub && !hasMatchingServerKey(sub, applicationServerKey)) {
+    // Rotate once on Android (or whenever explicitly requested on Test/Reconnect) so any
+    // dead 410 FCM token cached in Chrome from earlier versions is cleanly replaced.
+    const needsGenUpgrade = getSavedSubGen() !== CURRENT_PUSH_SUB_GEN && !isIosDevice();
+
+    if (
+      sub &&
+      (forceResubscribe || needsGenUpgrade || !hasMatchingServerKey(sub, applicationServerKey))
+    ) {
       const oldEndpoint = sub.endpoint;
       await sub.unsubscribe().catch(() => undefined);
       saveVerifiedSub(null);
@@ -543,8 +648,9 @@ function ensureBrowserSubscription(
     const verified: VerifiedSubKeys = { endpoint, p256dh: keys.p256dh, auth: keys.auth };
     saveVerifiedSub(verified);
     return { sub, keys: verified };
-  })();
+  };
 
+  const task = run();
   inFlightEnsureSub = task.finally(() => {
     if (inFlightEnsureSub === task) inFlightEnsureSub = null;
   });
@@ -553,6 +659,7 @@ function ensureBrowserSubscription(
 
 export async function subscribeAndSyncPush(
   payload: PushSyncPayload,
+  options?: { forceResubscribe?: boolean },
 ): Promise<{ ok: boolean; reason?: string }> {
   // Cancel any queued debounce timer so it doesn't fire a duplicate sync right behind this one.
   clearPendingSyncTimer();
@@ -560,29 +667,35 @@ export async function subscribeAndSyncPush(
   mirrorSnapshotToSwCache(payload);
 
   if (!isPushSupported()) {
-    if (isIosDevice() && !isStandalonePwa()) {
-      return { ok: false, reason: 'ios_install_required' };
-    }
-    return { ok: false, reason: 'unsupported' };
+    const reason = isIosDevice() && !isStandalonePwa() ? 'ios_install_required' : 'unsupported';
+    setPushStatus({ state: 'error', reason, message: describePushFailure(reason) });
+    return { ok: false, reason };
   }
   const env = getPushEnv();
   if (!env) return { ok: false, reason: 'unconfigured' };
+
+  if (currentPushStatus.state !== 'connected' || options?.forceResubscribe) {
+    setPushStatus({ state: 'syncing' });
+  }
 
   try {
     const reg = await getReadyServiceWorker();
     if (!reg) {
       hasUnsyncedSnapshot = true;
+      setPushStatus({ state: 'error', reason: 'sw_timeout', message: describePushFailure('sw_timeout') });
       scheduleRetry();
       return { ok: false, reason: 'sw_timeout' };
     }
 
     void tryRegisterPeriodicSync(reg);
 
-    const ensured = await ensureBrowserSubscription(reg, env);
+    const ensured = await ensureBrowserSubscription(reg, env, Boolean(options?.forceResubscribe));
     if (!ensured.keys) {
+      const reason = ensured.reason ?? 'subscribe_failed';
       hasUnsyncedSnapshot = true;
-      if (ensured.reason !== 'permission_denied') scheduleRetry();
-      return { ok: false, reason: ensured.reason ?? 'subscribe_failed' };
+      setPushStatus({ state: 'error', reason, message: describePushFailure(reason) });
+      if (reason !== 'permission_denied') scheduleRetry();
+      return { ok: false, reason };
     }
 
     // Always upload the freshest payload in case care actions occurred while subscribe() was resolving.
@@ -596,14 +709,21 @@ export async function subscribeAndSyncPush(
     const saved = await upsertPushRecord(env, record);
     if (!saved) {
       hasUnsyncedSnapshot = true;
+      setPushStatus({ state: 'error', reason: 'server_error', message: describePushFailure('server_error') });
       scheduleRetry();
       return { ok: false, reason: 'server_error' };
     }
 
     hasUnsyncedSnapshot = false;
+    setPushStatus({ state: 'connected' });
     return { ok: true };
   } catch {
     hasUnsyncedSnapshot = true;
+    setPushStatus({
+      state: 'error',
+      reason: 'subscribe_failed',
+      message: describePushFailure('subscribe_failed'),
+    });
     scheduleRetry();
     return { ok: false, reason: 'subscribe_failed' };
   }
@@ -637,6 +757,7 @@ export function flushPendingPushSync(): void {
     void upsertPushRecord(env, record)
       .then((ok) => {
         hasUnsyncedSnapshot = !ok;
+        if (ok) setPushStatus({ state: 'connected' });
       })
       .catch(() => {
         hasUnsyncedSnapshot = true;
@@ -676,6 +797,7 @@ export function schedulePushSync(payload: PushSyncPayload, delayMs = 600): void 
     pendingPayload = null;
     lastKnownPayload = null;
     hasUnsyncedSnapshot = false;
+    setPushStatus({ state: 'idle' });
     mirrorSnapshotToSwCache(null);
     return;
   }
@@ -695,6 +817,7 @@ export async function unsubscribePush(): Promise<void> {
   clearPendingSyncTimer();
   lastKnownPayload = null;
   hasUnsyncedSnapshot = false;
+  setPushStatus({ state: 'idle' });
   mirrorSnapshotToSwCache(null);
   if (typeof window !== 'undefined' && retryTimer !== null) {
     window.clearTimeout(retryTimer);
@@ -718,6 +841,7 @@ export async function unsubscribePush(): Promise<void> {
   }
 
   saveVerifiedSub(null);
+  saveSubGen(null);
 
   if (env && endpoint) {
     deleteRemoteEndpoint(env, endpoint);
@@ -737,4 +861,5 @@ export function __resetPushSyncForTests(): void {
   lastKnownPayload = null;
   hasUnsyncedSnapshot = false;
   periodicSyncRegistered = false;
+  currentPushStatus = SERVER_PUSH_STATUS;
 }

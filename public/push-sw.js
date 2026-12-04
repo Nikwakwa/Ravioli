@@ -347,6 +347,24 @@ self.addEventListener('periodicsync', (event) => {
   }
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'OLI_DELAYED_TEST') {
+    const delay = Math.min(15000, Math.max(1000, Number(event.data.delayMs) || 5000));
+    event.waitUntil(
+      new Promise((resolve) => setTimeout(resolve, delay)).then(() =>
+        displayAlert({
+          title: '🐱 Closed-app test from Oli!',
+          body: 'Background alerts are working on this phone!',
+          tag: 'oli-closed-test',
+          icon: toSameOriginUrl('./pwa-192x192.png', './pwa-192x192.png'),
+          badge: toSameOriginUrl('./badge-96x96.png', './badge-96x96.png'),
+          url: toSameOriginUrl('./', './'),
+        }),
+      ),
+    );
+  }
+});
+
 self.addEventListener('pushsubscriptionchange', (event) => {
   const options = event.oldSubscription && event.oldSubscription.options;
   if (event.newSubscription || !options || !self.registration || !self.registration.pushManager) {

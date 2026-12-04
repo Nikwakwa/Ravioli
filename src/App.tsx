@@ -59,7 +59,13 @@ import {
   sendSystemNotification,
   type NotificationPrefs,
 } from './utils/notifications';
-import { isPushConfigured, schedulePushSync, subscribeAndSyncPush, unsubscribePush } from './utils/pushSync';
+import {
+  isPushConfigured,
+  scheduleDelayedSwTest,
+  schedulePushSync,
+  subscribeAndSyncPush,
+  unsubscribePush,
+} from './utils/pushSync';
 import {
   fetchLuxembourgAtmosphere,
   isRainingNow,
@@ -733,19 +739,22 @@ export function App() {
       'oli-test',
     );
     if (base && notifPrefs.enabled && isPushConfigured()) {
-      const syncRes = await subscribeAndSyncPush({
-        state: base,
-        prefs: notifPrefs,
-        alerted: loadAlertedMap(),
-        wokeUpAlerted: !live?.isSleeping,
-      });
+      const syncRes = await subscribeAndSyncPush(
+        {
+          state: base,
+          prefs: notifPrefs,
+          alerted: loadAlertedMap(),
+          wokeUpAlerted: !live?.isSleeping,
+        },
+        { forceResubscribe: true },
+      );
       if (!syncRes.ok) {
         pushNotice({
           text:
             syncRes.reason === 'ios_install_required'
               ? '🔔 Add Ravioli to Home Screen for closed-app alerts.'
               : localDelivered
-                ? '🔔 Test sent (background push sync couldn’t connect).'
+                ? '🔔 Test sent (background push couldn’t connect — check Alerts tab).'
                 : '⚠️ Browser blocked the alert — check notification settings.',
           tone: 'warn',
         });
@@ -753,8 +762,8 @@ export function App() {
       }
       pushNotice({
         text: localDelivered
-          ? '🔔 Sent test alert & synced background alerts!'
-          : '🔔 Background alerts synced! Check OS notification settings if hidden.',
+          ? '🔔 Fresh push link saved & test alert sent!'
+          : '🔔 Fresh push link saved! Check phone notification settings if hidden.',
         tone: 'info',
       });
       return;
@@ -765,6 +774,32 @@ export function App() {
         : '⚠️ Browser blocked the alert — check notification settings.',
       tone: localDelivered ? 'info' : 'warn',
     });
+  };
+
+  const handleTestClosedNotification = async () => {
+    if (base && notifPrefs.enabled && isPushConfigured()) {
+      await subscribeAndSyncPush(
+        {
+          state: base,
+          prefs: notifPrefs,
+          alerted: loadAlertedMap(),
+          wokeUpAlerted: !live?.isSleeping,
+        },
+        { forceResubscribe: true },
+      );
+    }
+    const scheduled = await scheduleDelayedSwTest(5000);
+    if (scheduled) {
+      pushNotice({
+        text: '🔒 Close or lock your phone now — test alert in 5s!',
+        tone: 'info',
+      });
+    } else {
+      pushNotice({
+        text: '⚠️ Background worker not ready — reload the app once and try again.',
+        tone: 'warn',
+      });
+    }
   };
 
   if (!ready || !live) {
@@ -1255,6 +1290,7 @@ export function App() {
                 onToggleMasterNotifications={() => void handleToggleMasterNotifications()}
                 onChangeNotifPrefs={handleChangeNotifPrefs}
                 onTestNotification={handleTestNotification}
+                onTestClosedNotification={handleTestClosedNotification}
               />
             </motion.div>
           )}

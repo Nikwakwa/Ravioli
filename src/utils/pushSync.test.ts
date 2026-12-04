@@ -258,4 +258,150 @@ describe('subscribeAndSyncPush concurrency safety', () => {
       Object.defineProperty(globalThis, 'Notification', { value: prevNotif, configurable: true, writable: true });
     }
   });
+
+  it('rotates cached pre-gen-2 Android push tokens once, reuses gen-2 tokens, and supports forceResubscribe', async () => {
+    const { __resetPushSyncForTests, getPushStatus, subscribeAndSyncPush, urlBase64ToUint8Array: decodeKey } =
+      await import('./pushSync');
+    __resetPushSyncForTests();
+
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const prevNav = (globalThis as { navigator?: unknown }).navigator;
+    const prevNotif = (globalThis as { Notification?: unknown }).Notification;
+    const prevFetch = globalThis.fetch;
+
+    const vapidKey = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
+    const expectedKeyBuf = decodeKey(vapidKey).buffer;
+    const store = new Map<string, string>([
+      ['ravioli:v1:push_endpoint', 'https://fcm.googleapis.com/fcm/send/dead-v171-token'],
+    ]);
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, String(v)),
+      removeItem: (k: string) => store.delete(k),
+    };
+
+    let subSeq = 0;
+    let unsubscribeCalls = 0;
+    let activeSub: {
+      endpoint: string;
+      options: { applicationServerKey: ArrayBufferLike };
+      toJSON: () => { endpoint: string; keys: { p256dh: string; auth: string } };
+      unsubscribe: () => Promise<boolean>;
+    } | null = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/dead-v171-token',
+      options: { applicationServerKey: expectedKeyBuf },
+      toJSON: () => ({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/dead-v171-token',
+        keys: { p256dh: vapidKey, auth: 'BTBZMqHH6r4Tts7J_aSIgg' },
+      }),
+      unsubscribe: async () => {
+        unsubscribeCalls += 1;
+        activeSub = null;
+        return true;
+      },
+    };
+
+    const mockReg = {
+      active: { postMessage: vi.fn() },
+      pushManager: {
+        getSubscription: async () => activeSub,
+        subscribe: async (opts: { applicationServerKey: Uint8Array }) => {
+          subSeq += 1;
+          const endpoint = `https://fcm.googleapis.com/fcm/send/pixel10-fresh-${subSeq}`;
+          const created = {
+            endpoint,
+            options: { applicationServerKey: opts.applicationServerKey.buffer },
+            toJSON: () => ({
+              endpoint,
+              keys: { p256dh: vapidKey, auth: 'BTBZMqHH6r4Tts7J_aSIgg' },
+            }),
+            unsubscribe: async () => {
+              unsubscribeCalls += 1;
+              activeSub = null;
+              return true;
+            },
+          };
+          activeSub = created;
+          return created;
+        },
+      },
+    };
+
+    try {
+      vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
+      vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-test-key');
+      vi.stubEnv('VITE_VAPID_PUBLIC_KEY', vapidKey);
+
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: mockStorage,
+          location: { origin: 'https://nikwakwa.github.io', href: 'https://nikwakwa.github.io/Ravioli/' },
+          PushManager: function PushManager() {},
+          Notification: { permission: 'granted' },
+          setTimeout,
+          clearTimeout,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 10)',
+          serviceWorker: { ready: Promise.resolve(mockReg) },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'Notification', {
+        value: { permission: 'granted' },
+        configurable: true,
+        writable: true,
+      });
+      globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+
+      const payload = {
+        state: createDefaultCatState(),
+        prefs: { ...DEFAULT_NOTIFICATION_PREFS, enabled: true },
+        alerted: {
+          hunger: 'none' as const,
+          hydration: 'none' as const,
+          happiness: 'none' as const,
+          energy: 'none' as const,
+          hygiene: 'none' as const,
+        },
+        wokeUpAlerted: true,
+      };
+
+      // 1) First sync on Pixel 10 rotates out the dead pre-gen-2 token once
+      const first = await subscribeAndSyncPush(payload);
+      expect(first.ok).toBe(true);
+      expect(unsubscribeCalls).toBe(1);
+      expect(subSeq).toBe(1);
+      expect(store.get('ravioli:v1:push_sub_gen')).toBe('2');
+      expect(store.get('ravioli:v1:push_endpoint')).toBe('https://fcm.googleapis.com/fcm/send/pixel10-fresh-1');
+      expect(getPushStatus().state).toBe('connected');
+
+      // 2) Subsequent sync reuses pixel10-fresh-1 without unsubscribing
+      const second = await subscribeAndSyncPush(payload);
+      expect(second.ok).toBe(true);
+      expect(unsubscribeCalls).toBe(1);
+      expect(subSeq).toBe(1);
+
+      // 3) Explicit Test button (forceResubscribe: true) forces a clean fresh token
+      const forced = await subscribeAndSyncPush(payload, { forceResubscribe: true });
+      expect(forced.ok).toBe(true);
+      expect(unsubscribeCalls).toBe(2);
+      expect(subSeq).toBe(2);
+      expect(store.get('ravioli:v1:push_endpoint')).toBe('https://fcm.googleapis.com/fcm/send/pixel10-fresh-2');
+    } finally {
+      __resetPushSyncForTests();
+      vi.unstubAllEnvs();
+      globalThis.fetch = prevFetch;
+      Object.defineProperty(globalThis, 'window', { value: prevWin, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true, writable: true });
+      Object.defineProperty(globalThis, 'Notification', { value: prevNotif, configurable: true, writable: true });
+    }
+  });
 });

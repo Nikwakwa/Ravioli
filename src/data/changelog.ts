@@ -7,6 +7,16 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.3',
+    date: '2026-12-03',
+    title: 'Android Push Reconnect & Status 🔔',
+    changes: [
+      'Automatically replaces expired Android push connections so phones that dropped off start getting alerts again.',
+      'Added a live connection indicator in Menu → Alerts to confirm your phone is linked for closed-app alerts.',
+      'Added a 5-second Closed-App Test button so you can lock your phone and verify lock-screen banners.',
+    ],
+  },
+  {
     version: 'v1.7.2',
     date: '2026-12-02',
     title: 'Android Closed-App Alerts 🔔',

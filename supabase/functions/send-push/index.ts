@@ -362,6 +362,7 @@ async function sendWebPush(
   payloadJson: string,
   vapid: { subject: string; publicKey: string; privateKey: string },
   nowMs: number,
+  topicTag?: string,
 ): Promise<{ ok: boolean; status: number; detail?: string }> {
   const [authorization, encryptedBody] = await Promise.all([
     buildVapidAuthorization(
@@ -374,6 +375,7 @@ async function sendWebPush(
     encryptPushPayload(payloadJson, subscription.p256dh, subscription.auth),
   ]);
 
+  const cleanTopic = topicTag ? topicTag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) : '';
   const res = await fetch(subscription.endpoint, {
     method: 'POST',
     headers: {
@@ -383,6 +385,7 @@ async function sendWebPush(
       'Content-Length': String(encryptedBody.byteLength),
       TTL: '86400',
       Urgency: 'high',
+      ...(cleanTopic ? { Topic: cleanTopic } : {}),
     },
     body: encryptedBody,
     redirect: 'manual',
@@ -715,6 +718,7 @@ Deno.serve(async (req: Request) => {
             privateKey: vapidPrivateKey,
           },
           nowMs,
+          n.tag,
         );
 
         if (result.ok) {
