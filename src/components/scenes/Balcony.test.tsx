@@ -189,21 +189,17 @@ describe('Balcony — Scenery & Mobile Safe Bounds', () => {
     }
   });
 
-  it('renders seasonal snow, spring blossoms, October pumpkins, and December cypress lights', () => {
+  it('renders seasonal snow and spring blossoms while keeping seasonal props off until placed via Room Decor', () => {
     const snowTree = Balcony({ seasonalWeather: 'snow' }) as AnyElement;
     expect(findElements(snowTree, (el) => el.props?.['data-testid'] === 'balcony-snow').length).toBe(1);
+    expect(findElements(snowTree, (el) => el.props?.['data-testid'] === 'balcony-festive-lights').length).toBe(0);
+    expect(findElements(snowTree, (el) => el.props?.['data-testid'] === 'balcony-pumpkins').length).toBe(0);
 
     const blossomTree = Balcony({ seasonalWeather: 'blossoms' }) as AnyElement;
     expect(findElements(blossomTree, (el) => el.props?.['data-testid'] === 'balcony-blossoms').length).toBe(1);
-
-    const octTree = Balcony({ festiveDecor: 'october_pumpkins' }) as AnyElement;
-    expect(findElements(octTree, (el) => el.props?.['data-testid'] === 'balcony-pumpkins').length).toBe(1);
-
-    const decTree = Balcony({ festiveDecor: 'december_tree' }) as AnyElement;
-    expect(findElements(decTree, (el) => el.props?.['data-testid'] === 'balcony-festive-lights').length).toBe(1);
   });
 
-  it('renders custom Balcony plant swaps (lavender, cat grass) and year-round seasonal decor', () => {
+  it('renders custom Balcony plant swaps (lavender, cat grass) and placed seasonal decor from the shop', () => {
     const lavTree = Balcony({
       roomDecor: { balcony_plants: 'balcony_lavender', seasonal_decor: 'decor_spring_vase' },
     }) as AnyElement;
@@ -218,5 +214,10 @@ describe('Balcony — Scenery & Mobile Safe Bounds', () => {
     const grassPlanters = findElements(grassTree, (el) => typeof el.type === 'function' && el.type.name === 'HangingPlanterBox');
     expect(grassPlanters.every((p) => p.props.plantStyle === 'cat_grass')).toBe(true);
     expect(findElements(grassTree, (el) => el.props?.['data-testid'] === 'balcony-pumpkins').length).toBe(1);
+
+    const xmasBalcony = Balcony({
+      roomDecor: { seasonal_decor: 'decor_xmas_tree' },
+    }) as AnyElement;
+    expect(findElements(xmasBalcony, (el) => el.props?.['data-testid'] === 'balcony-festive-lights').length).toBe(1);
   });
 });

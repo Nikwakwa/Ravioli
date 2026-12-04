@@ -1,7 +1,7 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { CatAvatar } from '../CatAvatar';
 import type { CatAnimation, CatSpot, LifeStage, Mood, PetZone } from '../../types';
-import type { FestiveDecor, SeasonalWeatherEffect, TimeOfDay } from '../../utils/atmosphere';
+import type { SeasonalWeatherEffect, TimeOfDay } from '../../utils/atmosphere';
 import type { EquippedDecor } from '../../utils/roomDecor';
 import type { SurpriseMoment } from '../../utils/surpriseMoments';
 
@@ -24,7 +24,6 @@ export function LivingRoom({
   timeOfDay = 'day',
   isRaining = false,
   seasonalWeather = 'none',
-  festiveDecor = 'none',
   roomDecor = {},
   onTapFountain,
   litterBoxDirty = false,
@@ -44,7 +43,6 @@ export function LivingRoom({
   timeOfDay?: TimeOfDay;
   isRaining?: boolean;
   seasonalWeather?: SeasonalWeatherEffect;
-  festiveDecor?: FestiveDecor;
   roomDecor?: EquippedDecor;
   onTapFountain?: () => void;
   litterBoxDirty?: boolean;
@@ -65,20 +63,12 @@ export function LivingRoom({
   const isSunset = timeOfDay === 'sunset';
   const isBoxPeek = surpriseMoment?.kind === 'box_peek' && !surpriseResolved;
   const isZoomies = surpriseMoment?.kind === 'zoomies' && !surpriseResolved;
-  const isTableKnock = surpriseMoment?.kind === 'table_knock';
 
   const rugStyle = roomDecor.rug;
-  const hasFairyLights =
-    roomDecor.window_lights === 'fairy_lights' ||
-    roomDecor.seasonal_decor === 'decor_xmas_tree' ||
-    (!roomDecor.seasonal_decor && festiveDecor === 'december_tree');
+  const hasFairyLights = roomDecor.window_lights === 'fairy_lights';
   const hasBoxStickers = roomDecor.box_stickers === 'box_stickers';
-  const showPumpkins =
-    roomDecor.seasonal_decor === 'decor_pumpkins' ||
-    (!roomDecor.seasonal_decor && festiveDecor === 'october_pumpkins');
-  const showMiniTree =
-    roomDecor.seasonal_decor === 'decor_xmas_tree' ||
-    (!roomDecor.seasonal_decor && festiveDecor === 'december_tree');
+  const showPumpkins = roomDecor.seasonal_decor === 'decor_pumpkins';
+  const showMiniTree = roomDecor.seasonal_decor === 'decor_xmas_tree';
   const showTulipVase = roomDecor.seasonal_decor === 'decor_spring_vase';
 
   const rugStops: [string, string, string] =
@@ -856,113 +846,6 @@ export function LivingRoom({
           </g>
         )}
       </g>
-
-      {/* Surprise Cat Moment: Table Knock-Off (small item teetering on the coffee table edge) */}
-      <AnimatePresence>
-        {isTableKnock && surpriseMoment && (
-          <g
-            key={surpriseMoment.id}
-            onClick={() => {
-              if (!surpriseResolved) onTapSurprise?.(surpriseMoment);
-            }}
-            onKeyDown={(e) => {
-              if (!surpriseResolved && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                onTapSurprise?.(surpriseMoment);
-              }
-            }}
-            tabIndex={surpriseResolved ? -1 : 0}
-            className={surpriseResolved ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'}
-            style={{ pointerEvents: surpriseResolved ? 'none' : 'auto', cursor: surpriseResolved ? 'default' : 'pointer', outline: 'none' }}
-            role="button"
-            aria-label={
-              surpriseMoment.item === 'pen'
-                ? 'Tap pen Oli is nudging off the coffee table'
-                : surpriseMoment.item === 'cap'
-                  ? 'Tap bottle cap Oli is nudging off the coffee table'
-                  : 'Tap coaster Oli is nudging off the coffee table'
-            }
-          >
-            {/* Generous touch target (52x52, 100% inside mobile safe bounds) */}
-            <rect x="252" y="314" width="52" height="52" fill="transparent" style={{ pointerEvents: 'all' }} />
-
-            {/* Subtle pulsing ring cue before tap */}
-            {!surpriseResolved && (
-              <motion.circle
-                cx="276"
-                cy="343"
-                r="15"
-                fill="rgba(251, 191, 36, 0.16)"
-                stroke="#f59e0b"
-                strokeWidth="1.4"
-                strokeDasharray="3 2"
-                animate={{ scale: [0.92, 1.15, 0.92], opacity: [0.5, 0.95, 0.5] }}
-                transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-              />
-            )}
-
-            {/* Teetering item -> tumbles dramatically off the left edge when tapped */}
-            <motion.g
-              style={{ originX: '276px', originY: '344px' }}
-              initial={{ x: 6, y: 0, rotate: 0, opacity: 0 }}
-              animate={
-                surpriseResolved
-                  ? { x: -28, y: 46, rotate: -145, opacity: [1, 1, 0] }
-                  : { x: [0, -2.5, 0, -3.5, 0], y: 0, rotate: [0, -9, 3, -13, 0], opacity: 1 }
-              }
-              exit={{ opacity: 0 }}
-              transition={
-                surpriseResolved
-                  ? { duration: 0.68, ease: 'easeIn' }
-                  : { duration: 1.6, repeat: Infinity, ease: 'easeInOut' }
-              }
-            >
-              {surpriseMoment.item === 'pen' ? (
-                <g transform="translate(264 338) rotate(-14)">
-                  <rect x="0" y="2" width="24" height="4.4" rx="2" fill="#2563eb" stroke="#1e3a8a" strokeWidth="0.7" />
-                  <polygon points="0,2 -5,4.2 0,6.4" fill="#cbd5e1" stroke="#64748b" strokeWidth="0.5" />
-                  <rect x="16" y="1" width="6" height="1.5" rx="0.6" fill="#93c5fd" />
-                </g>
-              ) : surpriseMoment.item === 'cap' ? (
-                <g transform="translate(276 344)">
-                  <ellipse cx="0" cy="2" rx="7.5" ry="3.2" fill="#dc2626" stroke="#991b1b" strokeWidth="0.8" />
-                  <ellipse cx="0" cy="-0.5" rx="7.5" ry="3" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.7" />
-                  <ellipse cx="-2" cy="-1.2" rx="2.4" ry="0.9" fill="#fca5a5" opacity="0.7" />
-                </g>
-              ) : (
-                <g transform="translate(276 344)">
-                  {/* Cork coaster with paw print */}
-                  <ellipse cx="0" cy="1.8" rx="10.5" ry="4.4" fill="#b07d4f" stroke="#7c532e" strokeWidth="0.8" />
-                  <ellipse cx="0" cy="0" rx="10.5" ry="4.2" fill="#d4a373" stroke="#9c6c3f" strokeWidth="0.7" />
-                  <circle cx="0" cy="0.6" r="1.7" fill="#8b5e34" opacity="0.7" />
-                  <circle cx="-2.8" cy="-1" r="0.9" fill="#8b5e34" opacity="0.7" />
-                  <circle cx="0" cy="-1.5" r="0.9" fill="#8b5e34" opacity="0.7" />
-                  <circle cx="2.8" cy="-1" r="0.9" fill="#8b5e34" opacity="0.7" />
-                </g>
-              )}
-            </motion.g>
-
-            {/* Sneaky ginger paw nudging the item toward the edge */}
-            <motion.g
-              initial={{ x: 12, opacity: 0 }}
-              animate={
-                surpriseResolved
-                  ? { x: -6, y: -3, opacity: [1, 1, 0] }
-                  : { x: [6, -1, 4, -2, 6], opacity: 1 }
-              }
-              transition={
-                surpriseResolved
-                  ? { duration: 0.45, ease: 'easeOut' }
-                  : { duration: 1.6, repeat: Infinity, ease: 'easeInOut' }
-              }
-            >
-              <rect x="288" y="337" width="16" height="8" rx="4" fill="#f08a3c" stroke="#c2631e" strokeWidth="0.8" />
-              <ellipse cx="288" cy="341" rx="4.5" ry="4.2" fill="#fff6ea" stroke="#d2681f" strokeWidth="0.6" />
-              <path d="M294 338.5 v5 M298 338.5 v5" stroke="#d2681f" strokeWidth="1" strokeLinecap="round" opacity="0.7" />
-            </motion.g>
-          </g>
-        )}
-      </AnimatePresence>
 
       {/* Oli's modern two-tone enclosed litter box in the left corner (repositioned to x=72..132, 100% on screen, far from water) */}
       <g

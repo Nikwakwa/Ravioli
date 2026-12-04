@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { CatAvatar } from '../CatAvatar';
 import type { CatAnimation, CatSpot, LifeStage, Mood, PetZone } from '../../types';
-import type { FestiveDecor, SeasonalWeatherEffect, TimeOfDay } from '../../utils/atmosphere';
+import type { SeasonalWeatherEffect, TimeOfDay } from '../../utils/atmosphere';
 import { VISITOR_META, type BalconyVisitor } from '../../utils/balconyVisitors';
 import type { EquippedDecor } from '../../utils/roomDecor';
 
@@ -893,7 +893,6 @@ export function Balcony({
   timeOfDay = 'day',
   isRaining = false,
   seasonalWeather = 'none',
-  festiveDecor = 'none',
   roomDecor = {},
   activeSpot = 'planter',
   onSelectSpot,
@@ -909,7 +908,6 @@ export function Balcony({
   timeOfDay?: TimeOfDay;
   isRaining?: boolean;
   seasonalWeather?: SeasonalWeatherEffect;
-  festiveDecor?: FestiveDecor;
   roomDecor?: EquippedDecor;
   activeSpot?: CatSpot;
   onSelectSpot?: (spot: CatSpot) => void;
@@ -932,12 +930,8 @@ export function Balcony({
       : roomDecor.balcony_plants === 'balcony_cat_grass'
         ? 'cat_grass'
         : 'pansies';
-  const showBalconyLights =
-    roomDecor.seasonal_decor === 'decor_xmas_tree' ||
-    (!roomDecor.seasonal_decor && festiveDecor === 'december_tree');
-  const showBalconyPumpkins =
-    roomDecor.seasonal_decor === 'decor_pumpkins' ||
-    (!roomDecor.seasonal_decor && festiveDecor === 'october_pumpkins');
+  const showBalconyLights = roomDecor.seasonal_decor === 'decor_xmas_tree';
+  const showBalconyPumpkins = roomDecor.seasonal_decor === 'decor_pumpkins';
   const showBalconyTulips = roomDecor.seasonal_decor === 'decor_spring_vase';
 
   // Back railing & right side return geometry in 3D world space (relative to VP_X = 236)

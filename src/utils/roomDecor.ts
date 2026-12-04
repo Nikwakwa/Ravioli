@@ -18,6 +18,8 @@ export type DecorSlot = 'rug' | 'window_lights' | 'box_stickers' | 'seasonal_dec
 
 export type DecorRoomGroup = 'living_room' | 'seasonal' | 'balcony';
 
+export type SeasonalWindow = 'halloween' | 'spring' | 'christmas';
+
 export interface DecorItem {
   id: DecorId;
   name: string;
@@ -28,6 +30,10 @@ export interface DecorItem {
   hint: string;
   /** Churu tubes it costs to buy. */
   price: number;
+  /** Calendar window when this seasonal item can be bought and displayed. */
+  seasonalWindow?: SeasonalWindow;
+  /** Plain-language label shown when the item is out of season. */
+  seasonalLabel?: string;
 }
 
 export const DECOR_ITEMS: DecorItem[] = [
@@ -69,15 +75,17 @@ export const DECOR_ITEMS: DecorItem[] = [
     price: 5,
   },
 
-  // Seasonal & Table Decor (Living Room coffee table + Balcony)
+  // Seasonal Decor (only available & displayed during each item's real season)
   {
     id: 'decor_pumpkins',
     name: 'Cozy Pumpkins',
     emoji: '🎃',
     slot: 'seasonal_decor',
     group: 'seasonal',
-    hint: 'Autumn gourds year-round',
+    hint: 'Halloween gourds',
     price: 4,
+    seasonalWindow: 'halloween',
+    seasonalLabel: 'Around Halloween',
   },
   {
     id: 'decor_spring_vase',
@@ -87,6 +95,8 @@ export const DECOR_ITEMS: DecorItem[] = [
     group: 'seasonal',
     hint: 'Fresh blooms on table',
     price: 5,
+    seasonalWindow: 'spring',
+    seasonalLabel: 'In spring',
   },
   {
     id: 'decor_xmas_tree',
@@ -96,6 +106,8 @@ export const DECOR_ITEMS: DecorItem[] = [
     group: 'seasonal',
     hint: 'Lit tree & cypress lights',
     price: 8,
+    seasonalWindow: 'christmas',
+    seasonalLabel: 'Around Christmas',
   },
 
   // Balcony Railing Plants
@@ -133,6 +145,41 @@ export function decorById(id: string): DecorItem | undefined {
   return DECOR_ITEMS.find((d) => d.id === id);
 }
 
+/**
+ * True when a decor item can be bought and displayed on the given calendar date:
+ * - Halloween pumpkins: Oct 15 – Nov 2
+ * - Spring tulip vase: Mar 1 – May 31
+ * - Mini Christmas tree: Dec 1 – Jan 6
+ * - Everyday room & balcony swaps: year-round
+ */
+export function isDecorInSeason(item: DecorItem, date: Date = new Date()): boolean {
+  if (!item.seasonalWindow) return true;
+  const safe = Number.isFinite(date.getTime()) ? date : new Date();
+  const m = safe.getMonth(); // 0 = Jan ... 11 = Dec
+  const d = safe.getDate();
+  switch (item.seasonalWindow) {
+    case 'halloween':
+      return (m === 9 && d >= 15) || (m === 10 && d <= 2);
+    case 'spring':
+      return m >= 2 && m <= 4;
+    case 'christmas':
+      return m === 11 || (m === 0 && d <= 6);
+  }
+}
+
+/** Returns currently visible decor, packing away any seasonal item once its season ends. */
+export function getActiveRoomDecor(equipped: EquippedDecor, date: Date = new Date()): EquippedDecor {
+  const active: EquippedDecor = {};
+  for (const [slot, id] of Object.entries(equipped) as Array<[DecorSlot, DecorId | undefined]>) {
+    if (!id) continue;
+    const item = decorById(id);
+    if (item && isDecorInSeason(item, date)) {
+      active[slot] = item.id;
+    }
+  }
+  return active;
+}
+
 export function isDecorOwned(state: RoomDecorState, id: DecorId): boolean {
   return state.owned.includes(id);
 }
@@ -141,21 +188,38 @@ export function canAffordDecor(item: DecorItem, churuStash: number): boolean {
   return churuStash >= item.price;
 }
 
-export function hasAffordableDecor(state: RoomDecorState, churuStash: number): boolean {
-  return DECOR_ITEMS.some((d) => !isDecorOwned(state, d.id) && canAffordDecor(d, churuStash));
+export function hasAffordableDecor(
+  state: RoomDecorState,
+  churuStash: number,
+  date: Date = new Date(),
+): boolean {
+  return DECOR_ITEMS.some(
+    (d) => isDecorInSeason(d, date) && !isDecorOwned(state, d.id) && canAffordDecor(d, churuStash),
+  );
 }
 
-/** Equips a decor item (replacing any item in the same slot) or unequips it if already active. */
-export function toggleInRoomDecor(equipped: EquippedDecor, item: DecorItem): EquippedDecor {
+/** Equips an in-season decor item (replacing any item in the same slot) or unequips it if already active. */
+export function toggleInRoomDecor(
+  equipped: EquippedDecor,
+  item: DecorItem,
+  date: Date = new Date(),
+): EquippedDecor {
   const next: EquippedDecor = { ...equipped };
-  if (next[item.slot] === item.id) delete next[item.slot];
-  else next[item.slot] = item.id;
+  if (next[item.slot] === item.id) {
+    delete next[item.slot];
+  } else if (isDecorInSeason(item, date)) {
+    next[item.slot] = item.id;
+  }
   return next;
 }
 
-/** Marks an item bought and immediately displays it in the apartment. */
-export function withDecorPurchase(state: RoomDecorState, item: DecorItem): RoomDecorState {
-  if (isDecorOwned(state, item.id)) return state;
+/** Marks an in-season item bought and immediately displays it in the apartment. */
+export function withDecorPurchase(
+  state: RoomDecorState,
+  item: DecorItem,
+  date: Date = new Date(),
+): RoomDecorState {
+  if (isDecorOwned(state, item.id) || !isDecorInSeason(item, date)) return state;
   return {
     owned: [...state.owned, item.id],
     equipped: { ...state.equipped, [item.slot]: item.id },
@@ -222,13 +286,14 @@ export function getEmptyRoomDecor(): RoomDecorState {
   return EMPTY;
 }
 
-export function toggleRoomDecor(id: DecorId): void {
+export function toggleRoomDecor(id: DecorId, date: Date = new Date()): void {
   const item = decorById(id);
   if (!item || !isDecorOwned(state, id)) return;
-  commit({ ...state, equipped: toggleInRoomDecor(state.equipped, item) });
+  if (!isDecorInSeason(item, date) && state.equipped[item.slot] !== id) return;
+  commit({ ...state, equipped: toggleInRoomDecor(state.equipped, item, date) });
 }
 
-export function addDecorPurchase(id: DecorId): void {
+export function addDecorPurchase(id: DecorId, date: Date = new Date()): void {
   const item = decorById(id);
-  if (item) commit(withDecorPurchase(state, item));
+  if (item && isDecorInSeason(item, date)) commit(withDecorPurchase(state, item, date));
 }

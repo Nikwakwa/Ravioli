@@ -1,15 +1,11 @@
 import type { CatAnimation, LifeStage } from '../types';
 import type { SoundName } from './sound';
 
-export type SurpriseMomentKind = 'box_peek' | 'zoomies' | 'table_knock';
-
-export type TableKnockItem = 'coaster' | 'pen' | 'cap';
+export type SurpriseMomentKind = 'box_peek' | 'zoomies';
 
 export interface SurpriseMoment {
   id: string;
   kind: SurpriseMomentKind;
-  /** Small item Oli nudges off the coffee table during a `table_knock` surprise. */
-  item?: TableKnockItem;
   startedAt: number;
   expiresAt: number;
 }
@@ -27,21 +23,16 @@ export const SURPRISE_IDLE_MAX_MS = 140_000;
 export const SURPRISE_DURATION_MS: Record<SurpriseMomentKind, number> = {
   box_peek: 30_000,
   zoomies: 10_000,
-  table_knock: 24_000,
 };
 
-const TABLE_ITEMS: readonly TableKnockItem[] = ['coaster', 'pen', 'cap'] as const;
 const LS_LAST_SURPRISE_AT = 'ravioli:v1:last_surprise_at';
 
 /** Returns which surprise moments make sense for Oli's life stage and current energy. */
 export function getEligibleSurprises(lifeStage: LifeStage, energy: number): SurpriseMomentKind[] {
-  if (lifeStage === 'newborn') {
+  if (lifeStage === 'newborn' || energy < 20) {
     return ['box_peek'];
   }
-  if (energy < 20) {
-    return ['box_peek', 'table_knock'];
-  }
-  return ['box_peek', 'zoomies', 'table_knock'];
+  return ['box_peek', 'zoomies'];
 }
 
 /** True when enough time has passed since the last surprise and the welcome roll hits. */
@@ -83,14 +74,9 @@ export function createSurpriseMoment(
   const pool = prevKind && eligible.length > 1 ? eligible.filter((k) => k !== prevKind) : eligible;
   const kind = pool[Math.floor(r * pool.length)] ?? eligible[0];
 
-  // Derive a second deterministic fraction from rand so tests stay predictable.
-  const subRand = (r * 7.31) % 1;
-  const item = kind === 'table_knock' ? TABLE_ITEMS[Math.floor(subRand * TABLE_ITEMS.length)] : undefined;
-
   return {
     id: `${kind}-${nowMs}-${Math.floor(r * 10000)}`,
     kind,
-    item,
     startedAt: nowMs,
     expiresAt: nowMs + SURPRISE_DURATION_MS[kind],
   };
@@ -122,17 +108,6 @@ export function getSurpriseTapReaction(moment: SurpriseMoment, catName: string):
         animation: 'purring',
         haptic: [18, 25, 18, 35],
       };
-    case 'table_knock': {
-      const itemLabel =
-        moment.item === 'pen' ? 'pen' : moment.item === 'cap' ? 'bottle cap' : 'coaster';
-      return {
-        toast: `😼 *Clink!* ${catName} knocked the ${itemLabel} off the table! (+${SURPRISE_JOY_BOOST} Joy)`,
-        log: `${catName} casually knocked a ${itemLabel} off the coffee table!`,
-        sound: 'clatter',
-        animation: 'pounce',
-        haptic: [15, 40, 20],
-      };
-    }
   }
 }
 

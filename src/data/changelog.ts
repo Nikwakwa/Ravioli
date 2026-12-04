@@ -7,6 +7,16 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.4',
+    date: '2026-12-04',
+    title: 'Seasonal Decor & Coffee Table Cleanup 🎄',
+    changes: [
+      'Seasonal Room Decor items (Christmas tree, pumpkins, spring tulips) are now only available and displayed during their real season.',
+      'Seasonal props no longer appear on the coffee table on their own — unlock them in the Room Decor shop.',
+      'Removed the coffee-table knock-over surprise.',
+    ],
+  },
+  {
     version: 'v1.7.3',
     date: '2026-12-03',
     title: 'Android Push Reconnect & Status 🔔',

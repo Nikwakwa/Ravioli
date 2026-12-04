@@ -6,6 +6,7 @@ import {
   DECOR_ITEMS,
   getEmptyRoomDecor,
   getRoomDecor,
+  isDecorInSeason,
   isDecorOwned,
   subscribeRoomDecor,
   toggleRoomDecor,
@@ -22,17 +23,19 @@ export function useRoomDecor(): RoomDecorState {
 
 const GROUPS: ReadonlyArray<{ id: DecorRoomGroup; title: string; emoji: string }> = [
   { id: 'living_room', title: 'Living Room', emoji: '🛋️' },
-  { id: 'seasonal', title: 'Seasonal & Table', emoji: '✨' },
+  { id: 'seasonal', title: 'Seasonal', emoji: '✨' },
   { id: 'balcony', title: 'Balcony Plants', emoji: '🌿' },
 ];
 
 /** Bottom drawer where players personalize the Living Room and Balcony with Churus. */
 export function RoomDecorDrawer({
   churuStash,
+  now = new Date(),
   onBuy,
   onClose,
 }: {
   churuStash: number;
+  now?: Date;
   /** Pays for the room decor item with Churus. Returns false if it could not be bought. */
   onBuy: (id: DecorId) => boolean;
   onClose: () => void;
@@ -86,7 +89,9 @@ export function RoomDecorDrawer({
 
         <div className="flex flex-col gap-3.5">
           {GROUPS.map((group) => {
-            const items = DECOR_ITEMS.filter((d) => d.group === group.id);
+            const items = DECOR_ITEMS.filter((d) => d.group === group.id).sort(
+              (a, b) => Number(isDecorInSeason(b, now)) - Number(isDecorInSeason(a, now)),
+            );
             return (
               <section key={group.id}>
                 <h3 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide text-amber-900/65">
@@ -95,17 +100,24 @@ export function RoomDecorDrawer({
                 </h3>
                 <ul className="grid grid-cols-2 gap-2">
                   {items.map((item) => {
+                    const inSeason = isDecorInSeason(item, now);
                     const owned = isDecorOwned(decor, item.id);
-                    const placed = decor.equipped[item.slot] === item.id;
-                    const affordable = canAffordDecor(item, churuStash);
-                    const isConfirming = confirming === item.id;
+                    const placed = inSeason && decor.equipped[item.slot] === item.id;
+                    const affordable = inSeason && canAffordDecor(item, churuStash);
+                    const isConfirming = inSeason && confirming === item.id;
 
                     const handleTap = () => {
+                      if (!inSeason) {
+                        setConfirming(null);
+                        vibrate([20, 40, 20]);
+                        playSound('miss');
+                        return;
+                      }
                       if (owned) {
                         setConfirming(null);
                         vibrate(15);
                         playSound('pop');
-                        toggleRoomDecor(item.id);
+                        toggleRoomDecor(item.id, now);
                         return;
                       }
                       if (!affordable) {
@@ -128,29 +140,33 @@ export function RoomDecorDrawer({
                       <li key={item.id}>
                         <button
                           type="button"
-                          aria-pressed={owned ? placed : undefined}
-                          aria-disabled={!owned && !affordable}
+                          aria-pressed={owned && inSeason ? placed : undefined}
+                          aria-disabled={!inSeason || (!owned && !affordable)}
                           onClick={handleTap}
                           className={`flex w-full items-center gap-2 rounded-2xl border p-2 text-left transition-all active:scale-[0.98] ${
                             placed
                               ? 'border-emerald-500/60 bg-emerald-50 shadow-xs'
                               : isConfirming
                                 ? 'border-pink-500/70 bg-pink-50 shadow-xs'
-                                : owned || affordable
+                                : inSeason && (owned || affordable)
                                   ? 'border-amber-900/10 bg-white'
                                   : 'border-amber-900/8 bg-amber-950/4'
                           }`}
                         >
                           <span
                             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-xl ${
-                              owned || affordable ? '' : 'opacity-45 grayscale'
+                              inSeason && (owned || affordable) ? '' : 'opacity-45 grayscale'
                             }`}
                           >
                             {item.emoji}
                           </span>
                           <span className="min-w-0 leading-tight">
                             <span className="block truncate text-xs font-extrabold">{item.name}</span>
-                            {placed ? (
+                            {!inSeason ? (
+                              <span className="text-[10px] font-bold text-amber-900/55">
+                                {owned ? `Owned · ${item.seasonalLabel}` : item.seasonalLabel}
+                              </span>
+                            ) : placed ? (
                               <span className="flex items-center gap-0.5 text-[10px] font-bold text-emerald-700">
                                 <Check className="h-3 w-3" /> Placed
                               </span>

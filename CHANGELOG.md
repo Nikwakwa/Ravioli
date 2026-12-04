@@ -4,6 +4,14 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.4` — 2026-12-04
+### Seasonal Decor & Coffee Table Cleanup 🎄
+- Seasonal Room Decor items (Christmas tree, pumpkins, spring tulips) are now only available and displayed during their real season.
+- Seasonal props no longer appear on the coffee table on their own — unlock them in the Room Decor shop.
+- Removed the coffee-table knock-over surprise.
+
+---
+
 ## `v1.7.3` — 2026-12-03
 ### Android Push Reconnect & Status 🔔
 - Automatically replaces expired Android push connections so phones that dropped off start getting alerts again.

@@ -17,8 +17,8 @@ describe('surpriseMoments — eligibility & pacing', () => {
   });
 
   it('skips spontaneous zoomies when Oli is low on energy', () => {
-    expect(getEligibleSurprises('adult', 15)).toEqual(['box_peek', 'table_knock']);
-    expect(getEligibleSurprises('adult', 60)).toEqual(['box_peek', 'zoomies', 'table_knock']);
+    expect(getEligibleSurprises('adult', 15)).toEqual(['box_peek']);
+    expect(getEligibleSurprises('adult', 60)).toEqual(['box_peek', 'zoomies']);
   });
 
   it('respects cooldown before greeting the player on check-in', () => {
@@ -44,22 +44,17 @@ describe('surpriseMoments — eligibility & pacing', () => {
 describe('surpriseMoments — creation & reactions', () => {
   it('avoids repeating the previous surprise kind when multiple kinds are eligible', () => {
     const now = 5_000_000;
-    for (const prev of ['box_peek', 'zoomies', 'table_knock'] as const) {
+    for (const prev of ['box_peek', 'zoomies'] as const) {
       const m = createSurpriseMoment('adult', 80, now, 0.4, prev);
       expect(m.kind).not.toBe(prev);
       expect(m.expiresAt).toBeGreaterThan(now);
     }
   });
 
-  it('assigns a coffee-table item only for table_knock surprises', () => {
+  it('falls back to box_peek when newborn or low energy', () => {
     const now = 5_000_000;
-    const knock = createSurpriseMoment('adult', 10, now, 0.8, 'box_peek');
-    expect(knock.kind).toBe('table_knock');
-    expect(['coaster', 'pen', 'cap']).toContain(knock.item);
-
-    const peek = createSurpriseMoment('newborn', 80, now, 0.5);
-    expect(peek.kind).toBe('box_peek');
-    expect(peek.item).toBeUndefined();
+    expect(createSurpriseMoment('newborn', 80, now, 0.5).kind).toBe('box_peek');
+    expect(createSurpriseMoment('adult', 10, now, 0.8, 'box_peek').kind).toBe('box_peek');
   });
 
   it('builds tailored toast, sound, and animation reactions for each surprise kind', () => {
@@ -70,12 +65,5 @@ describe('surpriseMoments — creation & reactions', () => {
     const zoomies = getSurpriseTapReaction({ id: '2', kind: 'zoomies', startedAt: 0, expiresAt: 1000 }, 'Oli');
     expect(zoomies.sound).toBe('purr');
     expect(zoomies.animation).toBe('purring');
-
-    const knock = getSurpriseTapReaction(
-      { id: '3', kind: 'table_knock', item: 'pen', startedAt: 0, expiresAt: 1000 },
-      'Oli',
-    );
-    expect(knock.toast).toContain('pen');
-    expect(knock.sound).toBe('clatter');
   });
 });

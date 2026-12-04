@@ -78,6 +78,7 @@ import {
   canAffordDecor,
   decorById,
   getRoomDecor,
+  isDecorInSeason,
   isDecorOwned,
   type DecorId,
 } from '../utils/roomDecor';
@@ -642,13 +643,14 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
   const buyRoomDecor = useCallback(
     (id: DecorId): boolean => {
       const item = decorById(id);
-      if (!item || isDecorOwned(getRoomDecor(), id)) return false;
+      const nowDate = new Date();
+      if (!item || isDecorOwned(getRoomDecor(), id) || !isDecorInSeason(item, nowDate)) return false;
       if (!canAffordDecor(item, churuStashRef.current)) {
         vibrate([20, 40, 20]);
         return false;
       }
       updateChuruStash((c) => c - item.price);
-      addDecorPurchase(id);
+      addDecorPurchase(id, nowDate);
       vibrate([25, 35, 25, 35, 40]);
       playSound('chime');
       noticeRef.current({ text: `${item.emoji} Placed ${item.name}!`, tone: 'info' });
@@ -1848,7 +1850,7 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
     ],
   );
 
-  /** Reacting to a Surprise Cat Moment (Box Peek, Spontaneous Zoomies, or Table Knock-Off). */
+  /** Reacting to a Surprise Cat Moment (Box Peek or Spontaneous Zoomies). */
   const interactSurpriseMoment = useCallback(
     (moment: SurpriseMoment): boolean => {
       if (!base || !live || live.isDeceased) return false;

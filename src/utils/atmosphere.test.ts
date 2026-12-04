@@ -8,7 +8,6 @@ import {
   isSnowingNow,
   loadCachedLuxembourgData,
   LUXEMBOURG_COORDS,
-  resolveFestiveDecor,
   resolveSeason,
   resolveSeasonalWeather,
   resolveTimeOfDay,
@@ -256,16 +255,12 @@ describe('Luxembourg Real-Time Atmosphere', () => {
   });
 
   describe('Seasonal Touches & Weather', () => {
-    it('resolves meteorological seasons and festive months accurately', () => {
+    it('resolves meteorological seasons accurately', () => {
       expect(resolveSeason(new Date('2026-04-10T12:00:00Z'))).toBe('spring');
       expect(resolveSeason(new Date('2026-07-15T12:00:00Z'))).toBe('summer');
       expect(resolveSeason(new Date('2026-10-20T12:00:00Z'))).toBe('autumn');
       expect(resolveSeason(new Date('2026-12-20T12:00:00Z'))).toBe('winter');
       expect(resolveSeason(new Date('2026-01-10T12:00:00Z'))).toBe('winter');
-
-      expect(resolveFestiveDecor(new Date('2026-10-15T12:00:00Z'))).toBe('october_pumpkins');
-      expect(resolveFestiveDecor(new Date('2026-12-15T12:00:00Z'))).toBe('december_tree');
-      expect(resolveFestiveDecor(new Date('2026-05-15T12:00:00Z'))).toBe('none');
     });
 
     it('treats WMO snow codes as snow rather than rain', () => {

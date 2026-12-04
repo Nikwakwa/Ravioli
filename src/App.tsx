@@ -26,7 +26,7 @@ import {
   type BalconyVisitor,
 } from './utils/balconyVisitors';
 import { hasAffordableItem } from './utils/closet';
-import { hasAffordableDecor } from './utils/roomDecor';
+import { getActiveRoomDecor, hasAffordableDecor } from './utils/roomDecor';
 import {
   countCompletedQuests,
   getVisibleStreak,
@@ -70,7 +70,6 @@ import {
   fetchLuxembourgAtmosphere,
   isRainingNow,
   loadCachedLuxembourgData,
-  resolveFestiveDecor,
   resolveSeason,
   resolveSeasonalWeather,
   resolveTimeOfDay,
@@ -124,7 +123,7 @@ export function App() {
   const noticeSeqRef = useRef(0);
   const visitorTimersRef = useRef<{ spawn?: number; leave?: number; clear?: number }>({});
   const lastVisitorEndedAtRef = useRef(0);
-  const surpriseTimersRef = useRef<{ checkIn?: number; idle?: number; expire?: number; clear?: number }>({});
+  const surpriseTimersRef = useRef<{ checkIn?: number; idle?: number; expire?: number }>({});
   const lastSurpriseKindRef = useRef<SurpriseMomentKind | null>(null);
   const checkInRolledRef = useRef(false);
 
@@ -137,7 +136,6 @@ export function App() {
       window.clearTimeout(surpriseTimersRef.current.checkIn);
       window.clearTimeout(surpriseTimersRef.current.idle);
       window.clearTimeout(surpriseTimersRef.current.expire);
-      window.clearTimeout(surpriseTimersRef.current.clear);
     };
   }, []);
 
@@ -259,7 +257,7 @@ export function App() {
   const isRaining = isRainingNow(luxData, now);
   const currentSeason = resolveSeason(nowDate);
   const seasonalWeather = resolveSeasonalWeather(luxData, nowDate);
-  const festiveDecor = resolveFestiveDecor(nowDate);
+  const activeRoomDecor = getActiveRoomDecor(roomDecor.equipped, nowDate);
   // Light follows the real clock in Luxembourg only. A daytime nap stays in daylight.
   const isNight = effectiveTime === 'night';
   const isSunset = effectiveTime === 'sunset';
@@ -341,7 +339,7 @@ export function App() {
     [visitorStartled, interactBalconyVisitor],
   );
 
-  // Surprise Cat Moments: playful box peeks, spontaneous zoomies & table knock-offs in the Living Room
+  // Surprise Cat Moments: playful box peeks & spontaneous zoomies in the Living Room
   const canTriggerSurprise =
     ready &&
     Boolean(live) &&
@@ -377,7 +375,6 @@ export function App() {
     window.clearTimeout(surpriseTimersRef.current.expire);
 
     if (!canTriggerSurprise) {
-      window.clearTimeout(surpriseTimersRef.current.clear);
       setSurpriseMoment(null);
       setSurpriseResolved(false);
       return;
@@ -441,18 +438,9 @@ export function App() {
     (moment: SurpriseMoment) => {
       if (surpriseResolved) return;
       if (!interactSurpriseMoment(moment)) return;
-      setSurpriseResolved(true);
       window.clearTimeout(surpriseTimersRef.current.expire);
-      window.clearTimeout(surpriseTimersRef.current.clear);
-      if (moment.kind === 'table_knock') {
-        surpriseTimersRef.current.clear = window.setTimeout(() => {
-          setSurpriseMoment(null);
-          setSurpriseResolved(false);
-        }, 720);
-      } else {
-        setSurpriseMoment(null);
-        setSurpriseResolved(false);
-      }
+      setSurpriseMoment(null);
+      setSurpriseResolved(false);
     },
     [surpriseResolved, interactSurpriseMoment],
   );
@@ -871,8 +859,7 @@ export function App() {
                   timeOfDay={effectiveTime}
                   isRaining={isRaining}
                   seasonalWeather={seasonalWeather}
-                  festiveDecor={festiveDecor}
-                  roomDecor={roomDecor.equipped}
+                  roomDecor={activeRoomDecor}
                   activeSpot={spot}
                   onSelectSpot={setSpot}
                   catMood={mood}
@@ -898,8 +885,7 @@ export function App() {
                   timeOfDay={effectiveTime}
                   isRaining={isRaining}
                   seasonalWeather={seasonalWeather}
-                  festiveDecor={festiveDecor}
-                  roomDecor={roomDecor.equipped}
+                  roomDecor={activeRoomDecor}
                   fountainBoost={eventPlaying && event?.actionId === 'fountain'}
                   onTapFountain={handleTapFountain}
                   litterBoxDirty={litterBoxDirty}
@@ -1099,7 +1085,7 @@ export function App() {
             }`}
           >
             <span className="text-base leading-none select-none">🪴</span>
-            {hasAffordableDecor(roomDecor, churuStash) && (
+            {hasAffordableDecor(roomDecor, churuStash, nowDate) && (
               <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-pink-500 ring-2 ring-white" />
             )}
           </button>
@@ -1217,6 +1203,7 @@ export function App() {
           {decorOpen && (
             <RoomDecorDrawer
               churuStash={churuStash}
+              now={nowDate}
               onBuy={buyRoomDecor}
               onClose={closeDecor}
             />

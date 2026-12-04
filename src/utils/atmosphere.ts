@@ -6,7 +6,6 @@ import { timeoutSignal } from './net';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
-export type FestiveDecor = 'none' | 'october_pumpkins' | 'december_tree';
 export type SeasonalWeatherEffect = 'none' | 'snow' | 'blossoms';
 
 export const LUXEMBOURG_COORDS = {
@@ -97,15 +96,6 @@ export function resolveSeason(date: Date = new Date()): Season {
   if (m >= 5 && m <= 7) return 'summer';
   if (m >= 8 && m <= 10) return 'autumn';
   return 'winter';
-}
-
-/** Subtle seasonal room props: little pumpkins in October, cozy mini tree with warm lights in December. */
-export function resolveFestiveDecor(date: Date = new Date()): FestiveDecor {
-  const safe = Number.isFinite(date.getTime()) ? date : new Date();
-  const m = safe.getMonth();
-  if (m === 9) return 'october_pumpkins';
-  if (m === 11) return 'december_tree';
-  return 'none';
 }
 
 /** True when recent Luxembourg weather reports snow, or freezing cold winter air (<= 2°C) without rain. */

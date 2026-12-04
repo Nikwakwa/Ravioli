@@ -429,34 +429,9 @@ describe('LivingRoom — Surprise Cat Moments', () => {
     const avatar = findElements(rugGroup, (el) => typeof el.type === 'function' && el.type.name === 'CatAvatar')[0];
     expect(avatar?.props?.animation).toBe('zoomies');
   });
-
-  it('renders Table Knock-Off item inside mobile safe bounds with an accessible >= 40x40 touch target', () => {
-    const tree = LivingRoom({
-      fountainBoost: false,
-      activeSpot: 'rug',
-      surpriseMoment: { id: 'knock-1', kind: 'table_knock', item: 'coaster', startedAt: 0, expiresAt: 20_000 },
-      onTapSurprise: () => {},
-    }) as AnyElement;
-
-    const knockGroup = findElements(tree, (el) => (el.props?.['aria-label'] || '').includes('coffee table'))[0];
-    expect(knockGroup).toBeDefined();
-    const touchRect = findElements(knockGroup, (el) => el.type === 'rect' && el.props?.fill === 'transparent')[0];
-    expect(touchRect).toBeDefined();
-
-    const x = parseFloat(touchRect.props.x);
-    const y = parseFloat(touchRect.props.y);
-    const w = parseFloat(touchRect.props.width);
-    const h = parseFloat(touchRect.props.height);
-    expect(w).toBeGreaterThanOrEqual(40);
-    expect(h).toBeGreaterThanOrEqual(40);
-    expect(x).toBeGreaterThanOrEqual(SAFE_MOBILE.minX);
-    expect(x + w).toBeLessThanOrEqual(SAFE_MOBILE.maxX);
-    expect(y).toBeGreaterThanOrEqual(SAFE_MOBILE.minY);
-    expect(y + h).toBeLessThanOrEqual(SAFE_MOBILE.maxY);
-  });
 });
 
-describe('LivingRoom — Seasonal Touches & Weather', () => {
+describe('LivingRoom — Seasonal Weather & Shop Decor', () => {
   it('renders winter snowfall and spring blossoms outside the window when active', () => {
     const snowTree = LivingRoom({ fountainBoost: false, seasonalWeather: 'snow' }) as AnyElement;
     expect(findElements(snowTree, (el) => el.props?.['data-testid'] === 'living-room-snow').length).toBe(1);
@@ -465,15 +440,15 @@ describe('LivingRoom — Seasonal Touches & Weather', () => {
     expect(findElements(blossomTree, (el) => el.props?.['data-testid'] === 'living-room-blossoms').length).toBe(1);
   });
 
-  it('renders October pumpkins and December cozy mini tree on the coffee table', () => {
-    const octTree = LivingRoom({ fountainBoost: false, festiveDecor: 'october_pumpkins' }) as AnyElement;
-    expect(findElements(octTree, (el) => el.props?.['data-testid'] === 'living-room-pumpkins').length).toBe(1);
-
-    const decTree = LivingRoom({ fountainBoost: false, festiveDecor: 'december_tree' }) as AnyElement;
-    expect(findElements(decTree, (el) => el.props?.['data-testid'] === 'living-room-mini-tree').length).toBe(1);
+  it('keeps the coffee table free of seasonal props until bought and placed via Room Decor', () => {
+    const defaultTree = LivingRoom({ fountainBoost: false }) as AnyElement;
+    expect(findElements(defaultTree, (el) => el.props?.['data-testid'] === 'living-room-mini-tree').length).toBe(0);
+    expect(findElements(defaultTree, (el) => el.props?.['data-testid'] === 'living-room-pumpkins').length).toBe(0);
+    expect(findElements(defaultTree, (el) => el.props?.['data-testid'] === 'living-room-tulip-vase').length).toBe(0);
+    expect(findElements(defaultTree, (el) => el.props?.['data-testid'] === 'living-room-fairy-lights').length).toBe(0);
   });
 
-  it('renders custom Room Decor swaps (terracotta & sage rugs, fairy lights, box stickers, tulip vase, and year-round seasonal decor)', () => {
+  it('renders custom Room Decor swaps and placed seasonal decor from the shop', () => {
     const customTree = LivingRoom({
       fountainBoost: false,
       roomDecor: {
@@ -494,5 +469,11 @@ describe('LivingRoom — Seasonal Touches & Weather', () => {
     }) as AnyElement;
     expect(findElements(terracottaXmas, (el) => el.props?.['data-testid'] === 'living-room-rug-terracotta').length).toBe(1);
     expect(findElements(terracottaXmas, (el) => el.props?.['data-testid'] === 'living-room-mini-tree').length).toBe(1);
+
+    const pumpkinRoom = LivingRoom({
+      fountainBoost: false,
+      roomDecor: { seasonal_decor: 'decor_pumpkins' },
+    }) as AnyElement;
+    expect(findElements(pumpkinRoom, (el) => el.props?.['data-testid'] === 'living-room-pumpkins').length).toBe(1);
   });
 });
