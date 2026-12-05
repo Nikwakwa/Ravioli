@@ -282,19 +282,19 @@ export function ActionDock({
                 🧹 {cleanNeededCount} to tidy
               </span>
             ) : isWhimMatch ? (
-              <span className="shrink-0 rounded-full bg-amber-400/25 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-amber-900">
+              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${night ? 'bg-amber-300/25 text-amber-200' : 'bg-amber-400/25 text-amber-900'}`}>
                 💭 2×
               </span>
             ) : action.soothesTummy && tummyAche && !muted ? (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-emerald-700">
+              <span className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${night ? 'bg-emerald-400/20 text-emerald-200' : 'bg-emerald-500/20 text-emerald-700'}`}>
                 Soothes 🧡
               </span>
             ) : action.id === 'churu' && churuStash > 0 && !muted ? (
-              <span className="shrink-0 rounded-full bg-pink-500/15 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-pink-700">
+              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${night ? 'bg-pink-400/25 text-pink-200' : 'bg-pink-500/15 text-pink-700'}`}>
                 ×{churuStash}
               </span>
             ) : action.category === 'play' && !muted ? (
-              <span className="shrink-0 rounded-full bg-amber-500/18 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-amber-800">
+              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${night ? 'bg-amber-300/20 text-amber-200' : 'bg-amber-500/18 text-amber-800'}`}>
                 🎮
               </span>
             ) : null;

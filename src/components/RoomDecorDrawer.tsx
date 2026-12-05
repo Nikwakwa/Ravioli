@@ -154,14 +154,14 @@ export function RoomDecorDrawer({
                           }`}
                         >
                           <span
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-xl ${
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-lg min-[360px]:h-10 min-[360px]:w-10 min-[360px]:text-xl ${
                               inSeason && (owned || affordable) ? '' : 'opacity-45 grayscale'
                             }`}
                           >
                             {item.emoji}
                           </span>
                           <span className="min-w-0 leading-tight">
-                            <span className="block truncate text-xs font-extrabold">{item.name}</span>
+                            <span className="line-clamp-2 text-xs font-extrabold">{item.name}</span>
                             {!inSeason ? (
                               <span className="text-[10px] font-bold text-amber-900/55">
                                 {owned ? `Owned · ${item.seasonalLabel}` : item.seasonalLabel}
@@ -180,7 +180,7 @@ export function RoomDecorDrawer({
                               </span>
                             ) : (
                               <span className="text-[10px] font-bold text-amber-900/55">
-                                🍬 {item.price} · need {item.price - churuStash} more
+                                🍬 {item.price} · need {item.price - churuStash}
                               </span>
                             )}
                           </span>

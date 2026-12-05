@@ -332,8 +332,10 @@ export function isThriving(stats: CatStats): boolean {
 export function deriveMood(live: LiveCat): Mood {
   if (live.isDeceased) return 'deceased';
   if (live.isSleeping) return 'sleeping';
-  if (live.hunger < NEED_THRESHOLD) return 'hungry';
+  // When both bowls are low, show whichever need is more urgent.
+  if (live.hunger < NEED_THRESHOLD && live.hunger <= live.hydration) return 'hungry';
   if (live.hydration < NEED_THRESHOLD) return 'thirsty';
+  if (live.hunger < NEED_THRESHOLD) return 'hungry';
   if (live.energy < 20) return 'tired';
   if (live.hygiene < 20) return 'grubby';
   if (live.happiness < 30) return 'sad';

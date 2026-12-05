@@ -52,7 +52,7 @@ export default defineConfig({
         id: base,
         name: 'Ravioli — Oli the Cat',
         short_name: 'Oli',
-        description: 'A cozy co-op virtual cat. Feed, cuddle and nap with Oli together in real time.',
+        description: 'A cozy virtual cat. Feed, cuddle, play with and raise Oli the ginger cat.',
         lang: 'en',
         start_url: base,
         scope: base,
