@@ -297,13 +297,23 @@ export function isDailyRewardReady(state: DailyQuestState, nowMs: number = Date.
   return areAllQuestsDone(state) && !state.rewardClaimed;
 }
 
+/**
+ * Vacation Mode covers the days the clock was paused. Once it's resumed, the protection day moves to the
+ * resume day, so it only bridges the gap if Oli is cared for that day or the next — not forever.
+ */
+function isVacationProtectionActive(state: DailyQuestState, today: string, isPaused: boolean): boolean {
+  if (!state.pausedProtectionDay) return false;
+  if (isPaused) return true;
+  return state.pausedProtectionDay === today || state.pausedProtectionDay === previousDayKey(today);
+}
+
 /** Returns the live streak visible today (0 if the user missed yesterday without Vacation Mode). */
-export function getVisibleStreak(state: DailyQuestState, nowMs: number = Date.now()): number {
+export function getVisibleStreak(state: DailyQuestState, nowMs: number = Date.now(), isPaused = false): number {
   if (state.streak <= 0 || !state.lastCaredDay) return 0;
   const today = localDayKey(nowMs);
   if (state.lastCaredDay === today) return state.streak;
   if (state.lastCaredDay === previousDayKey(today)) return state.streak;
-  if (state.pausedProtectionDay) return state.streak;
+  if (isVacationProtectionActive(state, today, isPaused)) return state.streak;
   return 0;
 }
 
@@ -517,7 +527,7 @@ export function applyCareStreak(current: DailyQuestState, today: string): DailyQ
   const yesterday = previousDayKey(today);
   const continues =
     current.lastCaredDay === yesterday ||
-    (current.pausedProtectionDay !== null && current.lastCaredDay !== null);
+    (current.lastCaredDay !== null && isVacationProtectionActive(current, today, false));
   const nextStreak = continues ? current.streak + 1 : 1;
   return {
     ...current,
@@ -531,6 +541,14 @@ export function applyCareStreak(current: DailyQuestState, today: string): DailyQ
 /** Protects the player's care streak while Vacation Mode is active (never resurrects an expired streak). */
 export function protectStreakForVacation(nowMs: number = Date.now()): void {
   if (getVisibleStreak(state, nowMs) <= 0) return;
+  const today = localDayKey(nowMs);
+  if (state.pausedProtectionDay === today) return;
+  commit({ ...state, pausedProtectionDay: today });
+}
+
+/** Called when Vacation Mode ends: the protected gap now runs up to today (the day the clock resumed). */
+export function refreshStreakProtectionOnResume(nowMs: number = Date.now()): void {
+  if (!state.pausedProtectionDay) return;
   const today = localDayKey(nowMs);
   if (state.pausedProtectionDay === today) return;
   commit({ ...state, pausedProtectionDay: today });

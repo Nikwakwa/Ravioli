@@ -416,7 +416,7 @@ Time: ${new Date().toISOString()}`;
                 <h3 className="font-display text-xs font-bold text-amber-950">Food & Treats</h3>
               </div>
               <ul className="flex list-disc flex-col gap-1 pl-4 text-xs font-medium text-amber-900/85">
-                <li><strong>Fullness:</strong> Oli refuses food when full. Play with him first!</li>
+                <li><strong>Fullness:</strong> Oli skips meals when he’s full. Try again later — treats still work.</li>
                 <li><strong>Tummy aches:</strong> Max {MAX_TREATS_IN_WINDOW} treats per 15 min. Soothe with belly rubs or brushing.</li>
               </ul>
             </div>
@@ -543,7 +543,7 @@ Time: ${new Date().toISOString()}`;
                 <div>
                   <h3 className="font-display text-xs font-bold text-rose-950">Start Over (Reset Game)</h3>
                   <p className="text-[11px] font-medium text-rose-900/75">
-                    Clear all saved data and start fresh from Day 1.
+                    Start again with a newborn Oli.
                   </p>
                 </div>
                 {!confirmingReset && (
@@ -561,7 +561,7 @@ Time: ${new Date().toISOString()}`;
                 <div className="mt-3 rounded-xl border border-rose-300 bg-white p-3 text-rose-950">
                   <p className="text-xs font-bold">⚠️ Are you sure you want to reset everything?</p>
                   <p className="mt-1 text-[11px] font-medium text-rose-800">
-                    This clears Oli’s needs, outfits, fortunes, and badges so you can test from scratch.
+                    Erases Oli’s growth, Churus, outfits, room decor, fortunes and badges. This can’t be undone.
                   </p>
                   <div className="mt-2.5 flex items-center gap-2">
                     <button

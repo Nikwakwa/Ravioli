@@ -147,15 +147,15 @@ export function ClosetDrawer({
                   }`}
                 >
                   <span
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 min-[360px]:h-11 min-[360px]:w-11 ${
                       owned || affordable ? '' : 'opacity-45 grayscale'
                     }`}
                   >
-                    <AccessoryIcon id={item.id} className="h-8 w-9" />
+                    <AccessoryIcon id={item.id} className="h-7 w-8 min-[360px]:h-8 min-[360px]:w-9" />
                   </span>
                   <span className="min-w-0 leading-tight">
-                    <span className="flex items-center gap-1">
-                      <span className="truncate text-xs font-extrabold">{item.name}</span>
+                    <span className="flex items-start gap-1">
+                      <span className="line-clamp-2 text-xs font-extrabold">{item.name}</span>
                       {item.seasonalTag && (
                         <span
                           title={inSeason ? `${item.seasonalTag.label} pick!` : `${item.seasonalTag.label} item`}
@@ -181,7 +181,7 @@ export function ClosetDrawer({
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-amber-900/55">
-                        🍬 {item.price} · need {item.price - churuStash} more
+                        🍬 {item.price} · need {item.price - churuStash}
                       </span>
                     )}
                   </span>

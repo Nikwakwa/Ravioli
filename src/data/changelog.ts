@@ -7,6 +7,16 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.7',
+    date: '2026-12-05',
+    title: 'Polish & Fixes 🧹',
+    changes: [
+      'Surprise moments now pop up on their own again while you hang out in the living room.',
+      'Fixed badge farming, a Vacation streak bug, and the craving timer showing an extra minute.',
+      'Cleaner top bar and shop cards on small phones, plus clearer alerts and hints.',
+    ],
+  },
+  {
     version: 'v1.7.6',
     date: '2026-12-04',
     title: 'Balanced Minigames ⚖️',

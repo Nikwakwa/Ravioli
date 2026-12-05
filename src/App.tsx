@@ -34,7 +34,15 @@ import {
   useDailyQuests,
 } from './utils/dailyQuests';
 import { canAffordFortune, getTodayDateString, isFortuneReady, isFortuneUnlocked } from './utils/fortune';
-import { markBadgeSeen, trackBalconyVisit, trackBoxNap, trackDayVisit, trackRainWatch, useBadges } from './utils/badges';
+import {
+  BADGE_VISIT_MIN_GAP_MS,
+  markBadgeSeen,
+  trackBalconyVisit,
+  trackBoxNap,
+  trackDayVisit,
+  trackRainWatch,
+  useBadges,
+} from './utils/badges';
 import { OnboardingModal } from './components/OnboardingModal';
 import { BadgeCelebrationModal } from './components/BadgeCelebrationModal';
 import { GrowthCelebrationModal } from './components/GrowthCelebrationModal';
@@ -204,7 +212,7 @@ export function App() {
     scene,
     setScene,
     now,
-  } = useCatGame(playerName, pushNotice);
+  } = useCatGame(playerName, pushNotice, showOnboarding);
   const badgeState = useBadges();
   const { availableVersion, reloading, applyUpdate } = useVersionCheck();
 
@@ -350,24 +358,27 @@ export function App() {
     !showOnboarding &&
     !activeMinigame;
 
-  const activateSurprise = useCallback(
-    (moment: SurpriseMoment) => {
-      lastSurpriseKindRef.current = moment.kind;
-      saveLastSurpriseAt(moment.startedAt);
-      if (moment.kind === 'box_peek') {
-        setSpot('box', true);
-      } else if (moment.kind === 'zoomies') {
-        setSpot('rug', true);
-        playSound('chirp');
-      }
-      setSurpriseResolved(false);
-      setSurpriseMoment(moment);
-    },
-    [setSpot],
-  );
+  // `setSpot` changes whenever Oli's stats tick; read it through a ref so the surprise timers stay put.
+  const setSpotRef = useRef(setSpot);
+  setSpotRef.current = setSpot;
+  const activateSurprise = useCallback((moment: SurpriseMoment) => {
+    lastSurpriseKindRef.current = moment.kind;
+    saveLastSurpriseAt(moment.startedAt);
+    if (moment.kind === 'box_peek') {
+      setSpotRef.current('box', true);
+    } else if (moment.kind === 'zoomies') {
+      setSpotRef.current('rug', true);
+      playSound('chirp');
+    }
+    setSurpriseResolved(false);
+    setSurpriseMoment(moment);
+  }, []);
 
-  const liveStage = live?.lifeStage ?? 'adult';
-  const liveEnergy = live?.energy ?? 50;
+  // Read Oli's stage & energy when a surprise actually fires. (Keeping them out of the timer effect's
+  // dependencies matters: energy drifts on every 30 s tick, which used to restart the 80–140 s idle
+  // timer before it could ever finish.)
+  const surpriseInputsRef = useRef({ stage: live?.lifeStage ?? 'adult', energy: live?.energy ?? 50 });
+  surpriseInputsRef.current = { stage: live?.lifeStage ?? 'adult', energy: live?.energy ?? 50 };
 
   useEffect(() => {
     window.clearTimeout(surpriseTimersRef.current.checkIn);
@@ -396,7 +407,8 @@ export function App() {
         if (document.visibilityState === 'hidden') return;
         const t = Date.now();
         if (shouldTriggerOnCheckIn(loadLastSurpriseAt(), t)) {
-          activateSurprise(createSurpriseMoment(liveStage, liveEnergy, t, Math.random(), lastSurpriseKindRef.current));
+          const { stage, energy } = surpriseInputsRef.current;
+          activateSurprise(createSurpriseMoment(stage, energy, t, Math.random(), lastSurpriseKindRef.current));
         }
       }, 1200);
     };
@@ -414,7 +426,8 @@ export function App() {
       surpriseTimersRef.current.idle = window.setTimeout(() => {
         if (document.visibilityState === 'hidden') return;
         const t = Date.now();
-        activateSurprise(createSurpriseMoment(liveStage, liveEnergy, t, Math.random(), lastSurpriseKindRef.current));
+        const { stage, energy } = surpriseInputsRef.current;
+        activateSurprise(createSurpriseMoment(stage, energy, t, Math.random(), lastSurpriseKindRef.current));
       }, waitMs);
     };
     scheduleIdle();
@@ -432,7 +445,7 @@ export function App() {
       window.clearTimeout(surpriseTimersRef.current.idle);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [canTriggerSurprise, surpriseMoment, surpriseResolved, liveStage, liveEnergy, activateSurprise]);
+  }, [canTriggerSurprise, surpriseMoment, surpriseResolved, activateSurprise]);
 
   const handleTapSurprise = useCallback(
     (moment: SurpriseMoment) => {
@@ -507,7 +520,7 @@ export function App() {
     if (prevSceneRef.current !== scene) {
       prevSceneRef.current = scene;
       if (scene === 'balcony') {
-        handleBadgeUnlocks(trackBalconyVisit());
+        handleBadgeUnlocks(trackBalconyVisit(Date.now(), BADGE_VISIT_MIN_GAP_MS));
       }
     }
   }, [scene, handleBadgeUnlocks]);
@@ -526,7 +539,7 @@ export function App() {
     if (prevSpotRef.current !== spot) {
       prevSpotRef.current = spot;
       if (spot === 'box') {
-        handleBadgeUnlocks(trackBoxNap());
+        handleBadgeUnlocks(trackBoxNap(Date.now(), BADGE_VISIT_MIN_GAP_MS));
       }
     }
   }, [spot, handleBadgeUnlocks]);
@@ -1011,7 +1024,7 @@ export function App() {
             const doneCount = countCompletedQuests(dailyQuests);
             const totalCount = dailyQuests.quests.length;
             const rewardReady = isDailyRewardReady(dailyQuests, now);
-            const streak = getVisibleStreak(dailyQuests, now);
+            const streak = getVisibleStreak(dailyQuests, now, live.isPaused);
             return (
               <button
                 type="button"

@@ -9,7 +9,8 @@ const ONBOARDING_KEY = 'ravioli:v1:onboarding_completed';
 export function sanitizePlayerName(raw: string): string {
   return raw
     .replace(/<[^>]*>/g, '')
-    .replace(/[\u0000-\u001F\u007F<>`"']/g, '')
+    // Apostrophes stay so names like O'Brien or D’Angelo keep their spelling (React escapes all text).
+    .replace(/[\u0000-\u001F\u007F<>`"]/g, '')
     .trim()
     .slice(0, 24);
 }

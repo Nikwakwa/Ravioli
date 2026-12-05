@@ -15,6 +15,7 @@ import {
   isStreakMilestone,
   previousDayKey,
   protectStreakForVacation,
+  refreshStreakProtectionOnResume,
   recordQuestEvent,
   sanitizeDailyQuestState,
   setDailyQuestState,
@@ -188,11 +189,30 @@ describe('Daily Quests & Care Streak', () => {
     );
     protectStreakForVacation(DAY1_MS);
 
-    // Even 3 days later, visible streak stays safe and next care action increments to 6
+    // While still paused 3 days later, the streak stays visible
+    expect(getVisibleStreak(getDailyQuestState(), DAY4_MS, true)).toBe(5);
+    // Resuming on Day 4 keeps it safe, and the next care action increments to 6
+    refreshStreakProtectionOnResume(DAY4_MS);
     expect(getVisibleStreak(getDailyQuestState(), DAY4_MS)).toBe(5);
     const res = recordQuestEvent({ type: 'pet' }, 'adult', DAY4_MS);
     expect(res.streak).toBe(6);
     expect(getDailyQuestState().pausedProtectionDay).toBeNull();
+  });
+
+  it('stops protecting the streak once Vacation Mode ended days ago', () => {
+    setDailyQuestState(
+      makeCustomState({
+        streak: 5,
+        bestStreak: 5,
+        lastCaredDay: '2026-11-22',
+      }),
+    );
+    protectStreakForVacation(DAY1_MS);
+    // Paused and resumed on Day 1, then skipped Days 2 and 3 without pausing
+    refreshStreakProtectionOnResume(DAY1_MS);
+    expect(getVisibleStreak(getDailyQuestState(), DAY4_MS)).toBe(0);
+    const res = recordQuestEvent({ type: 'pet' }, 'adult', DAY4_MS);
+    expect(res.streak).toBe(1);
   });
 
   it('rolls over quests on a new calendar day while preserving streak history', () => {
