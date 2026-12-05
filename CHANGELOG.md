@@ -13,8 +13,8 @@ All updates to **Oli** are listed here.
 ---
 
 ## `v1.7.7` — 2026-12-05
-### A Little Secret 🍝
-- Hid a secret Easter egg near the app version number—try tapping around to find it!
+### Small Fixes & Polish ✨
+- Minor under-the-hood improvements and small UI fixes.
 
 ---
 
