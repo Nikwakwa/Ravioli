@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.6',
+    date: '2026-12-04',
+    title: 'Balanced Minigames ⚖️',
+    changes: [
+      'Dialed back Active minigame speeds and widened catch zones slightly so 3/3 feels crisp and fair on mobile.',
+      'Smoothed out Brain minigames: 4th box only in Round 3 of Box Shuffle, 4 → 5 → 6 Paw Pattern steps, more time & flips in Snack Match, and 12s on Cat Trivia.',
+    ],
+  },
+  {
     version: 'v1.7.5',
     date: '2026-12-04',
     title: 'Spicier Minigames 🎯',

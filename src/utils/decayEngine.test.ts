@@ -317,7 +317,7 @@ describe('Core action, dock & mess rules', () => {
     expect(isFeatherInSweetSpot(50, 0)).toBe(true);
     expect(isFeatherInSweetSpot(10, 0)).toBe(false);
     expect(isFeatherInSweetSpot(40, 0)).toBe(true);
-    expect(isFeatherInSweetSpot(40, 2)).toBe(false); // tighter sweet spot on round 3 (43.5–56.5%)
+    expect(isFeatherInSweetSpot(40, 2)).toBe(false); // tighter sweet spot on round 3 (41.5–58.5%)
   });
 });
 

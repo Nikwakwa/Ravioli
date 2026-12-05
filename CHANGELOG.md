@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.6` — 2026-12-04
+### Balanced Minigames ⚖️
+- Dialed back Active minigame speeds and widened catch zones slightly so 3/3 feels crisp and fair on mobile.
+- Smoothed out Brain minigames: 4th box only in Round 3 of Box Shuffle, 4 → 5 → 6 Paw Pattern steps, more time & flips in Snack Match, and 12s on Cat Trivia.
+
+---
+
 ## `v1.7.5` — 2026-12-04
 ### Spicier Minigames 🎯
 - Tightened Active minigames: smaller shifting pounce zones, faster spins and laser jukes, plus instant-fail decoy mice in Peek-a-Boo.

@@ -528,10 +528,10 @@ export function getFeatherSweetSpot(
   roundIndex: number,
   centerPct: number = 50,
 ): { min: number; max: number } {
-  // Tighter sweet spot each round (Round 1: 22% wide, Round 2: 16% wide, Round 3: 13% wide)
+  // Balanced sweet spot each round (Round 1: 26% wide, Round 2: 21% wide, Round 3: 17% wide)
   const idx = Math.min(2, Math.max(0, roundIndex));
-  const half = idx === 0 ? 11 : idx === 1 ? 8 : 6.5;
-  const safeCenter = Math.min(84 - half, Math.max(16 + half, centerPct));
+  const half = idx === 0 ? 13 : idx === 1 ? 10.5 : 8.5;
+  const safeCenter = Math.min(82 - half, Math.max(18 + half, centerPct));
   return { min: safeCenter - half, max: safeCenter + half };
 }
 
@@ -545,9 +545,9 @@ export function isFeatherInSweetSpot(
 }
 
 export function getTailCatchZone(roundIndex: number): { centerDeg: number; halfSpanDeg: number } {
-  // Top of the circle (0°) where Oli's paws wait; tighter arc each round (R1: ±23°, R2: ±17°, R3: ±13°)
+  // Top of the circle (0°) where Oli's paws wait; tighter arc each round (R1: ±29°, R2: ±23°, R3: ±18°)
   const idx = Math.min(2, Math.max(0, roundIndex));
-  const halfSpanDeg = idx === 0 ? 23 : idx === 1 ? 17 : 13;
+  const halfSpanDeg = idx === 0 ? 29 : idx === 1 ? 23 : 18;
   return { centerDeg: 0, halfSpanDeg };
 }
 

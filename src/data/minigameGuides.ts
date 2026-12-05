@@ -7,8 +7,8 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
   peek_a_boo: {
     steps: [
       { emoji: '🐱', text: 'Tap Oli whenever he peeks out from a hiding spot.' },
-      { emoji: '🎯', text: 'Land 3 → 4 → 5 boops before time runs out (2 tries per round).' },
-      { emoji: '🐭', text: 'Never tap the decoy mouse — one tap ends the round!' },
+      { emoji: '🎯', text: 'Land 3 → 3 → 4 boops before time runs out (2 tries per round).' },
+      { emoji: '🐭', text: 'In Rounds 2 & 3, skip the decoy toy mouse!' },
     ],
   },
   feather_wand: {
@@ -29,13 +29,13 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
     steps: [
       { emoji: '🔴', text: 'Track the red laser dot darting across the rug.' },
       { emoji: '🐾', text: 'Tap directly on the dot to pounce on it.' },
-      { emoji: '⏱️', text: 'You get 3 pounces and 4.5 seconds per round!' },
+      { emoji: '⏱️', text: 'You get 3 pounces and 5 seconds per round!' },
     ],
   },
   box_shuffle: {
     steps: [
       { emoji: '👀', text: 'Watch which cardboard box hides Oli’s treat.' },
-      { emoji: '📦', text: 'Follow it closely — Rounds 2 & 3 add a 4th box and faster swaps!' },
+      { emoji: '📦', text: 'Follow it closely — Round 3 adds a 4th box and faster swaps!' },
       { emoji: '🐾', text: 'Tap the box hiding the treat once they stop.' },
     ],
   },
@@ -43,7 +43,7 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
     steps: [
       { emoji: '👀', text: 'Watch which pillows Oli taps in order.' },
       { emoji: '🐾', text: 'Tap the same pillows back in the exact sequence.' },
-      { emoji: '📈', text: 'Each round speeds up and adds more steps (4 → 5 → 7).' },
+      { emoji: '📈', text: 'Each round speeds up and adds a step (4 → 5 → 6).' },
     ],
   },
   snack_match: {
@@ -56,7 +56,7 @@ export const MINIGAME_GUIDES: Record<string, MinigameGuide> = {
   cat_trivia: {
     steps: [
       { emoji: '🧠', text: 'Answer 3 tricky questions about cats and Oli.' },
-      { emoji: '✅', text: 'Tap the best answer before the 10s timer runs out.' },
+      { emoji: '✅', text: 'Tap the best answer before the 12s timer runs out.' },
       { emoji: '✨', text: 'Read a fun cat fact after each question.' },
     ],
   },

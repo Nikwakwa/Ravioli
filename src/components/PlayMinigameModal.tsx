@@ -40,17 +40,17 @@ import {
 } from './BrainMinigames';
 
 export const MINIGAME_ROUND_TIME_SEC = 10.0;
-export const FEATHER_ROUND_TIME_SEC = 6.0;
-export const LASER_ROUND_TIME_SEC = 4.5;
-export const TAIL_ROUND_TIME_SEC = 6.0;
+export const FEATHER_ROUND_TIME_SEC = 7.5;
+export const LASER_ROUND_TIME_SEC = 5.0;
+export const TAIL_ROUND_TIME_SEC = 7.0;
 export const MAX_LASER_POUNCES = 3;
-export const LASER_HIT_RADIUS_PX = 22;
+export const LASER_HIT_RADIUS_PX = 25;
 
 function pickFeatherCenter(roundIdx: number, prevCenter: number): number {
   if (roundIdx <= 0) return 50;
   return prevCenter <= 50
-    ? 64 + Math.round(Math.random() * 10)
-    : 26 + Math.round(Math.random() * 10);
+    ? 60 + Math.round(Math.random() * 8)
+    : 32 + Math.round(Math.random() * 8);
 }
 
 function pickTailStartAngle(): number {
@@ -229,9 +229,9 @@ export function PlayMinigameModal({
     laserPosRef.current = startLaser;
     setLaserPos(startLaser);
     const angle = Math.random() * 2 * Math.PI;
-    const speed = 85 + roundIdx * 50;
+    const speed = 75 + roundIdx * 40;
     laserVelRef.current = { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
-    laserNextTurnRef.current = performance.now() + 260 + Math.random() * 300;
+    laserNextTurnRef.current = performance.now() + 320 + Math.random() * 340;
   };
 
   // Reset state whenever a new minigame action opens
@@ -328,10 +328,10 @@ export function PlayMinigameModal({
     let frameId = 0;
     let lastTs = performance.now();
 
-    // Speed scaling per round (crisp adult pacing)
-    const featherSpeed = 112 + round * 30; // % per second (R1: 112, R2: 142, R3: 172)
-    const tailSpeed = 235 + round * 68; // deg per second (R1: 235, R2: 303, R3: 371)
-    const laserBaseSpeed = 85 + round * 50; // % per second (R1: 85, R2: 135, R3: 185)
+    // Speed scaling per round (balanced adult pacing)
+    const featherSpeed = 105 + round * 23; // % per second (R1: 105, R2: 128, R3: 151)
+    const tailSpeed = 215 + round * 50; // deg per second (R1: 215, R2: 265, R3: 315)
+    const laserBaseSpeed = 75 + round * 40; // % per second (R1: 75, R2: 115, R3: 155)
 
     const step = (ts: number) => {
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
@@ -378,14 +378,14 @@ export function PlayMinigameModal({
         const MIN_Y = 14;
         const MAX_Y = 86;
 
-        // Erratic darting heading jitter for laser pointer (sharper jukes in R2–R3)
+        // Erratic darting heading jitter for laser pointer
         if (ts >= laserNextTurnRef.current) {
           const newAngle = Math.random() * 2 * Math.PI;
           laserVelRef.current = {
             vx: Math.cos(newAngle) * laserBaseSpeed,
             vy: Math.sin(newAngle) * laserBaseSpeed,
           };
-          laserNextTurnRef.current = ts + (280 - round * 35) + Math.random() * (320 - round * 50);
+          laserNextTurnRef.current = ts + (320 - round * 25) + Math.random() * (360 - round * 40);
         }
 
         let nx = laserPosRef.current.x + laserVelRef.current.vx * dt;
@@ -491,10 +491,10 @@ export function PlayMinigameModal({
         const startLaser = pickLaserStartPos();
         laserPosRef.current = startLaser;
         setLaserPos(startLaser);
-        const speed = 85 + nextRound * 50;
+        const speed = 75 + nextRound * 40;
         const angle = Math.random() * 2 * Math.PI;
         laserVelRef.current = { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
-        laserNextTurnRef.current = performance.now() + 240 + Math.random() * 280;
+        laserNextTurnRef.current = performance.now() + 300 + Math.random() * 340;
       }, roundPauseMs);
     }
   };

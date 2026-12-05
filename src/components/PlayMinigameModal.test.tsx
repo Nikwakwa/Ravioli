@@ -74,7 +74,7 @@ describe('PlayMinigameModal', () => {
     expect(html).toContain('POUNCE!');
     expect(html).toContain('Round 1 of 3');
     expect(html).toContain('Pounce Zone');
-    expect(html).toContain('6.0s');
+    expect(html).toContain('7.5s');
     expect(html).toContain('How to play');
     expect(html).toContain('Skip');
   });
@@ -97,7 +97,7 @@ describe('PlayMinigameModal', () => {
     expect(html).toContain('Catch the red dot in 3 pounces or less!');
     expect(html).toContain('Pounces Left');
     expect(html).toContain('3 pounces left');
-    expect(html).toContain('4.5s');
+    expect(html).toContain('5.0s');
     expect(html).toContain('Track the red dot and tap to catch it!');
     expect(html).toContain('Skip');
   });
@@ -119,10 +119,10 @@ describe('PlayMinigameModal', () => {
     expect(html).toContain('NAB TAIL!');
     expect(html).toContain('Nab Zone');
     expect(html).toContain('Round 1 of 3');
-    expect(html).toContain('6.0s');
+    expect(html).toContain('7.0s');
   });
 
-  it('renders Peek-a-Boo Active reflex game with 6 hiding spots, multi-boop goal, and 6.5s timer', () => {
+  it('renders Peek-a-Boo Active reflex game with 6 hiding spots, multi-boop goal, and 7.5s timer', () => {
     const peekAction = actionById('peek_a_boo')!;
     const html = renderToString(
       <PlayMinigameModal
@@ -144,7 +144,7 @@ describe('PlayMinigameModal', () => {
     expect(html).toContain('Cushion');
     expect(html).toContain('Boops: 0/3');
     expect(html).toContain('2 tries left');
-    expect(html).toContain('6.5s');
+    expect(html).toContain('7.5s');
   });
 
   it('renders Box Shuffle with cardboard boxes and swap counter', () => {
@@ -162,8 +162,8 @@ describe('PlayMinigameModal', () => {
 
     expect(html).toContain('Box Shuffle!');
     expect(html).toContain('Follow the treat under the cardboard boxes!');
-    expect(html).toContain('3 boxes · 6 swaps');
-    expect(html).toContain('5.0s');
+    expect(html).toContain('3 boxes · 4 swaps');
+    expect(html).toContain('6.0s');
   });
 
   it('renders Paw Pattern Simon-Says Brain game with 4 cozy paw pillows', () => {
@@ -185,7 +185,7 @@ describe('PlayMinigameModal', () => {
     expect(html).toContain('Fish');
     expect(html).toContain('Heart');
     expect(html).toContain('Leaf');
-    expect(html).toContain('6.5s');
+    expect(html).toContain('7.5s');
   });
 
   it('renders Snack Match with pair tracker, mistake limit, and memory card grid', () => {
@@ -203,11 +203,11 @@ describe('PlayMinigameModal', () => {
 
     expect(html).toContain('Snack Match!');
     expect(html).toContain('Pairs: 0/3');
-    expect(html).toContain('3 misses left');
-    expect(html).toContain('8.5s');
+    expect(html).toContain('4 misses left');
+    expect(html).toContain('11.0s');
   });
 
-  it('renders Cat Trivia with 3 choices and 10.0s timer', () => {
+  it('renders Cat Trivia with 3 choices and 12.0s timer', () => {
     const triviaAction = actionById('cat_trivia')!;
     const html = renderToString(
       <PlayMinigameModal
@@ -222,24 +222,24 @@ describe('PlayMinigameModal', () => {
 
     expect(html).toContain('Cat Trivia!');
     expect(html).toContain('Answer 3 quick cat &amp; Oli questions!');
-    expect(html).toContain('10.0s');
+    expect(html).toContain('12.0s');
     expect(html).toContain('Round 1 of 3');
   });
 
-  it('maintains crisp target zones in Feather Pounce (including off-center shifts) and Tail Spin across all 3 rounds', () => {
-    // Feather Pounce: 22% -> 16% -> 13% width, supports shifted centers
+  it('maintains balanced target zones in Feather Pounce (including off-center shifts) and Tail Spin across all 3 rounds', () => {
+    // Feather Pounce: 26% -> 21% -> 17% width, supports shifted centers
     const r1 = getFeatherSweetSpot(0, 50);
-    expect(r1.max - r1.min).toBe(22);
+    expect(r1.max - r1.min).toBe(26);
     expect(isFeatherInSweetSpot(50, 0, 50)).toBe(true);
 
-    const r3 = getFeatherSweetSpot(2, 68);
-    expect(r3.max - r3.min).toBe(13);
-    expect(isFeatherInSweetSpot(68, 2, 68)).toBe(true);
-    expect(isFeatherInSweetSpot(50, 2, 68)).toBe(false);
+    const r3 = getFeatherSweetSpot(2, 65);
+    expect(r3.max - r3.min).toBe(17);
+    expect(isFeatherInSweetSpot(65, 2, 65)).toBe(true);
+    expect(isFeatherInSweetSpot(50, 2, 65)).toBe(false);
 
-    // Tail Spin (0° / 360° / 720° top arc): ±23° -> ±17° -> ±13°
+    // Tail Spin (0° / 360° / 720° top arc): ±29° -> ±23° -> ±18°
     const t1 = getTailCatchZone(0);
-    expect(t1.halfSpanDeg).toBe(23);
+    expect(t1.halfSpanDeg).toBe(29);
     expect(isTailInCatchZone(0, 0)).toBe(true);
     expect(isTailInCatchZone(360, 0)).toBe(true);
     expect(isTailInCatchZone(720, 0)).toBe(true);
@@ -248,51 +248,51 @@ describe('PlayMinigameModal', () => {
     expect(isTailInCatchZone(180, 0)).toBe(false);
 
     const t3 = getTailCatchZone(2);
-    expect(t3.halfSpanDeg).toBe(13);
-    expect(isTailInCatchZone(350, 2)).toBe(true);
-    expect(isTailInCatchZone(340, 2)).toBe(false);
+    expect(t3.halfSpanDeg).toBe(18);
+    expect(isTailInCatchZone(345, 2)).toBe(true);
+    expect(isTailInCatchZone(335, 2)).toBe(false);
   });
 
-  it('configures round timers and tap limits appropriately for adult challenge', () => {
+  it('configures round timers and tap limits appropriately for balanced adult challenge', () => {
     expect(MINIGAME_ROUND_TIME_SEC).toBe(10.0);
-    expect(FEATHER_ROUND_TIME_SEC).toBe(6.0);
-    expect(TAIL_ROUND_TIME_SEC).toBe(6.0);
-    expect(LASER_ROUND_TIME_SEC).toBe(4.5);
-    expect(PEEK_A_BOO_ROUND_TIME_SEC).toBe(6.5);
-    expect(BOX_SHUFFLE_ROUND_TIME_SEC).toBe(5.0);
-    expect(CAT_TRIVIA_ROUND_TIME_SEC).toBe(10.0);
+    expect(FEATHER_ROUND_TIME_SEC).toBe(7.5);
+    expect(TAIL_ROUND_TIME_SEC).toBe(7.0);
+    expect(LASER_ROUND_TIME_SEC).toBe(5.0);
+    expect(PEEK_A_BOO_ROUND_TIME_SEC).toBe(7.5);
+    expect(BOX_SHUFFLE_ROUND_TIME_SEC).toBe(6.0);
+    expect(CAT_TRIVIA_ROUND_TIME_SEC).toBe(12.0);
     expect(MAX_LASER_POUNCES).toBe(3);
     expect(MAX_PEEK_MISTAKES).toBe(2);
-    expect(LASER_HIT_RADIUS_PX).toBe(22);
+    expect(LASER_HIT_RADIUS_PX).toBe(25);
   });
 
   it('builds escalating Peek-a-Boo, Paw Pattern, Box Shuffle, Snack Match, and Cat Trivia rounds', () => {
-    // Peek-a-Boo: 6 spots, faster peeks, 3 → 4 → 5 boops, and decoys in R2–R3
+    // Peek-a-Boo: 6 spots, faster peeks, 3 → 3 → 4 boops, and decoys in R2–R3
     expect(PEEK_SPOTS).toHaveLength(6);
     expect(getPeekTiming(0).peekMs).toBeGreaterThan(getPeekTiming(2).peekMs);
     expect(getPeekTiming(0).boopsRequired).toBe(3);
-    expect(getPeekTiming(1).boopsRequired).toBe(4);
+    expect(getPeekTiming(1).boopsRequired).toBe(3);
     expect(getPeekTiming(1).hasDecoy).toBe(true);
-    expect(getPeekTiming(2).boopsRequired).toBe(5);
+    expect(getPeekTiming(2).boopsRequired).toBe(4);
     expect(getPeekTiming(2).baitChance).toBeGreaterThan(0);
 
-    // Paw Pattern: 4 → 5 → 7 steps, avoids 3 identical pads in a row
+    // Paw Pattern: 4 → 5 → 6 steps, avoids 3 identical pads in a row
     expect(getPawPatternConfig(0).steps).toBe(4);
     expect(getPawPatternConfig(1).steps).toBe(5);
-    expect(getPawPatternConfig(2).steps).toBe(7);
+    expect(getPawPatternConfig(2).steps).toBe(6);
     const seq = generatePawPattern(14);
     expect(seq).toHaveLength(14);
     for (let i = 2; i < seq.length; i++) {
       expect(seq[i] === seq[i - 1] && seq[i - 1] === seq[i - 2]).toBe(false);
     }
 
-    // Box Shuffle scales from 3 boxes (6 swaps) to 4 boxes (8 & 11 swaps) without back-to-back repeats
+    // Box Shuffle scales from 3 boxes (4 & 6 swaps) to 4 boxes (8 swaps) without back-to-back repeats
     expect(getBoxShuffleConfig(0).boxCount).toBe(3);
-    expect(getBoxShuffleConfig(1).boxCount).toBe(4);
+    expect(getBoxShuffleConfig(1).boxCount).toBe(3);
     expect(getBoxShuffleConfig(2).boxCount).toBe(4);
-    expect(getBoxShuffleConfig(2).swaps).toBe(11);
-    const swaps = generateShuffleSwaps(11, 4, 2);
-    expect(swaps).toHaveLength(11);
+    expect(getBoxShuffleConfig(2).swaps).toBe(8);
+    const swaps = generateShuffleSwaps(8, 4, 2);
+    expect(swaps).toHaveLength(8);
     for (let i = 0; i < swaps.length; i++) {
       expect(swaps[i][0]).not.toBe(swaps[i][1]);
       expect(swaps[i][1]).toBeLessThan(4);

@@ -1,6 +1,6 @@
-export const PEEK_A_BOO_ROUND_TIME_SEC = 6.5;
-export const BOX_SHUFFLE_ROUND_TIME_SEC = 5.0;
-export const CAT_TRIVIA_ROUND_TIME_SEC = 10.0;
+export const PEEK_A_BOO_ROUND_TIME_SEC = 7.5;
+export const BOX_SHUFFLE_ROUND_TIME_SEC = 6.0;
+export const CAT_TRIVIA_ROUND_TIME_SEC = 12.0;
 
 export const MAX_PEEK_MISTAKES = 2;
 
@@ -28,12 +28,12 @@ export interface PeekRoundConfig {
   baitChance: number;
 }
 
-/** Peek-a-Boo is a snappy Active reflex game: 6 spots, escalating boop goals, and decoy mice in R2–R3. */
+/** Peek-a-Boo is a snappy Active reflex game: 6 spots, faster peeks, and decoy mice in R2–R3. */
 export function getPeekTiming(roundIndex: number): PeekRoundConfig {
   const idx = Math.min(2, Math.max(0, roundIndex));
-  if (idx === 0) return { peekMs: 760, hideMs: 220, boopsRequired: 3, hasDecoy: false, baitChance: 0 };
-  if (idx === 1) return { peekMs: 590, hideMs: 190, boopsRequired: 4, hasDecoy: true, baitChance: 0.22 };
-  return { peekMs: 480, hideMs: 165, boopsRequired: 5, hasDecoy: true, baitChance: 0.28 };
+  if (idx === 0) return { peekMs: 880, hideMs: 240, boopsRequired: 3, hasDecoy: false, baitChance: 0 };
+  if (idx === 1) return { peekMs: 720, hideMs: 210, boopsRequired: 3, hasDecoy: true, baitChance: 0.14 };
+  return { peekMs: 600, hideMs: 185, boopsRequired: 4, hasDecoy: true, baitChance: 0.18 };
 }
 
 export interface PawPadDef {
@@ -84,9 +84,9 @@ export interface PawPatternConfig {
 
 export function getPawPatternConfig(roundIndex: number): PawPatternConfig {
   const idx = Math.min(2, Math.max(0, roundIndex));
-  if (idx === 0) return { steps: 4, stepMs: 420, gapMs: 125, timeSec: 6.5 };
-  if (idx === 1) return { steps: 5, stepMs: 340, gapMs: 105, timeSec: 7.5 };
-  return { steps: 7, stepMs: 275, gapMs: 90, timeSec: 9.0 };
+  if (idx === 0) return { steps: 4, stepMs: 470, gapMs: 140, timeSec: 7.5 };
+  if (idx === 1) return { steps: 5, stepMs: 400, gapMs: 125, timeSec: 9.0 };
+  return { steps: 6, stepMs: 340, gapMs: 110, timeSec: 10.5 };
 }
 
 /** Generates a Simon-Says pad sequence (0..3) while avoiding 3 identical taps in a row. */
@@ -124,12 +124,12 @@ export function getBoxShuffleConfig(roundIndex: number): BoxShuffleConfig {
   const idx = Math.min(2, Math.max(0, roundIndex));
   const treat = SHUFFLE_TREATS[idx];
   if (idx === 0) {
-    return { boxCount: 3, swaps: 6, swapMs: 330, revealMs: 850, treatEmoji: treat.emoji, treatName: treat.name };
+    return { boxCount: 3, swaps: 4, swapMs: 420, revealMs: 950, treatEmoji: treat.emoji, treatName: treat.name };
   }
   if (idx === 1) {
-    return { boxCount: 4, swaps: 8, swapMs: 255, revealMs: 800, treatEmoji: treat.emoji, treatName: treat.name };
+    return { boxCount: 3, swaps: 6, swapMs: 340, revealMs: 900, treatEmoji: treat.emoji, treatName: treat.name };
   }
-  return { boxCount: 4, swaps: 11, swapMs: 200, revealMs: 750, treatEmoji: treat.emoji, treatName: treat.name };
+  return { boxCount: 4, swaps: 8, swapMs: 285, revealMs: 850, treatEmoji: treat.emoji, treatName: treat.name };
 }
 
 /**
@@ -201,9 +201,9 @@ export interface SnackRoundConfig {
 
 export function getSnackRoundConfig(roundIndex: number): SnackRoundConfig {
   const idx = Math.min(2, Math.max(0, roundIndex));
-  if (idx === 0) return { pairs: 3, timeSec: 8.5, previewMs: 700, maxMistakes: 3, columns: 3 };
-  if (idx === 1) return { pairs: 4, timeSec: 10.5, previewMs: 800, maxMistakes: 4, columns: 4 };
-  return { pairs: 6, timeSec: 14.0, previewMs: 900, maxMistakes: 5, columns: 4 };
+  if (idx === 0) return { pairs: 3, timeSec: 11.0, previewMs: 950, maxMistakes: 4, columns: 3 };
+  if (idx === 1) return { pairs: 4, timeSec: 14.0, previewMs: 1100, maxMistakes: 5, columns: 4 };
+  return { pairs: 6, timeSec: 20.0, previewMs: 1400, maxMistakes: 7, columns: 4 };
 }
 
 export function buildSnackDeck(

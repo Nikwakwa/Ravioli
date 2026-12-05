@@ -190,15 +190,7 @@ export function PeekABooGame({
       return;
     }
 
-    // Tapping the decoy toy mouse immediately ends the round!
-    if (decoySpot === spotId) {
-      setWrongSpot(spotId);
-      chancesLeftRef.current = 0;
-      setChancesLeft(0);
-      onRoundResult('miss', 'decoy_tap');
-      return;
-    }
-
+    const hitDecoy = decoySpot === spotId;
     const remaining = Math.max(0, chancesLeftRef.current - 1);
     chancesLeftRef.current = remaining;
     setChancesLeft(remaining);
@@ -210,7 +202,7 @@ export function PeekABooGame({
     }, 320);
 
     if (remaining <= 0) {
-      onRoundResult('miss', 'out_of_boops');
+      onRoundResult('miss', hitDecoy ? 'decoy_tap' : 'out_of_boops');
     } else {
       playSound('miss');
     }
@@ -850,7 +842,7 @@ export function SnackMatchGame({
         mismatchTimerRef.current = window.setTimeout(() => {
           setFlippedUids([]);
           setLocked(false);
-        }, 520);
+        }, 420);
       }
     }
   };
