@@ -35,6 +35,7 @@ import {
 } from '../utils/lifeStage';
 import { CRITICAL_THRESHOLD, type NotificationPrefs } from '../utils/notifications';
 import { isIosDevice, isPushConfigured, isStandalonePwa, usePushStatus } from '../utils/pushSync';
+import { motion } from 'framer-motion';
 import {
   BADGES,
   countEarnedMedals,
@@ -43,10 +44,41 @@ import {
   markBadgesSeen,
   useBadges,
 } from '../utils/badges';
+import { isOwned, unlockSecretAccessory } from '../utils/closet';
+import { vibrate } from '../utils/feedback';
 import { resetAllGameData, sanitizePlayerName } from '../utils/player';
+import { playSound } from '../utils/sound';
+import { AccessoryIcon } from './CatAccessories';
+import { useCloset } from './ClosetDrawer';
 import { STAT_ICONS } from './statIcons';
 
 export type MenuTab = 'rules' | 'badges' | 'pause' | 'version' | 'notifications';
+
+export const CHEF_HAT_TAPS_REQUIRED = 7;
+
+const VERSION_TAP_HINTS: Record<number, string> = {
+  3: 'Hmm? Keep tapping…',
+  4: 'Oli hears a pasta pot…',
+  5: 'Almost there… 2 more!',
+  6: 'One more tap! 🍝',
+};
+
+const RAVIOLI_CONFETTI = [
+  { emoji: '🥟', x: 8, drift: 18, delay: 0, rotate: -140 },
+  { emoji: '🍝', x: 18, drift: -14, delay: 0.08, rotate: 160 },
+  { emoji: '✨', x: 26, drift: 22, delay: 0.04, rotate: -90 },
+  { emoji: '👨‍🍳', x: 35, drift: -10, delay: 0.14, rotate: 120 },
+  { emoji: '🥟', x: 44, drift: 16, delay: 0.02, rotate: -180 },
+  { emoji: '🐾', x: 52, drift: -20, delay: 0.12, rotate: 110 },
+  { emoji: '🍝', x: 60, drift: 14, delay: 0.06, rotate: -130 },
+  { emoji: '🥟', x: 69, drift: -16, delay: 0.16, rotate: 175 },
+  { emoji: '✨', x: 77, drift: 12, delay: 0.05, rotate: -110 },
+  { emoji: '👨‍🍳', x: 84, drift: -18, delay: 0.1, rotate: 145 },
+  { emoji: '🥟', x: 92, drift: -12, delay: 0.03, rotate: -160 },
+  { emoji: '🍝', x: 30, drift: 20, delay: 0.2, rotate: 135 },
+  { emoji: '🥟', x: 56, drift: -14, delay: 0.18, rotate: -150 },
+  { emoji: '✨', x: 73, drift: 18, delay: 0.22, rotate: 125 },
+] as const;
 
 export interface MenuPageProps {
   onClose: () => void;
@@ -91,8 +123,56 @@ export function MenuPage({
   const copyTimerRef = useRef<number | undefined>(undefined);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const closet = useCloset();
+  const hasChefHat = isOwned(closet, 'chef_hat');
+  const [versionTaps, setVersionTaps] = useState(0);
+  const [pillWiggleKey, setPillWiggleKey] = useState(0);
+  const [confettiBurstKey, setConfettiBurstKey] = useState(0);
+  const [justUnlockedChefHat, setJustUnlockedChefHat] = useState(false);
+  const confettiTimerRef = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(copyTimerRef.current);
+      window.clearTimeout(confettiTimerRef.current);
+    },
+    [],
+  );
+
+  const triggerRavioliConfetti = () => {
+    setConfettiBurstKey((k) => k + 1);
+    window.clearTimeout(confettiTimerRef.current);
+    confettiTimerRef.current = window.setTimeout(() => setConfettiBurstKey(0), 2300);
+  };
+
+  const handleVersionTap = () => {
+    setPillWiggleKey((k) => k + 1);
+
+    if (hasChefHat) {
+      vibrate(15);
+      playSound('meow');
+      triggerRavioliConfetti();
+      return;
+    }
+
+    const next = versionTaps + 1;
+    if (next >= CHEF_HAT_TAPS_REQUIRED) {
+      setVersionTaps(0);
+      if (unlockSecretAccessory('chef_hat')) {
+        setJustUnlockedChefHat(true);
+      }
+      vibrate([20, 40, 30]);
+      playSound('meow');
+      playSound('chime');
+      triggerRavioliConfetti();
+      return;
+    }
+
+    setVersionTaps(next);
+    vibrate(12);
+    playSound('pop');
+  };
+
   const badgeState = useBadges();
   const pushStatus = usePushStatus();
   // Snapshot which badges were unseen when entering Menu so they stay marked "NEW" while you read them.
@@ -837,22 +917,102 @@ Time: ${new Date().toISOString()}`;
         {/* TAB 3: WHAT’S NEW & APP VERSION */}
         {activeTab === 'version' && (
           <div className="flex flex-col gap-3">
+            {confettiBurstKey > 0 && (
+              <div
+                key={confettiBurstKey}
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+              >
+                {RAVIOLI_CONFETTI.map((p, idx) => (
+                  <motion.span
+                    key={idx}
+                    initial={{ y: -40, x: 0, opacity: 1, rotate: 0, scale: 0.7 }}
+                    animate={{
+                      y: 520,
+                      x: p.drift,
+                      opacity: [1, 1, 0],
+                      rotate: p.rotate,
+                      scale: [0.8, 1.2, 0.9],
+                    }}
+                    transition={{ duration: 1.85, delay: p.delay, ease: 'easeOut' }}
+                    style={{ left: `${p.x}%` }}
+                    className="absolute top-0 text-2xl select-none"
+                  >
+                    {p.emoji}
+                  </motion.span>
+                ))}
+              </div>
+            )}
+
             <div className="flex items-center justify-between rounded-2xl border border-amber-900/10 bg-white p-3.5 shadow-2xs">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-lg">
-                  ✨
+                  {hasChefHat ? '👨‍🍳' : '✨'}
                 </span>
                 <div>
                   <h2 className="font-display text-sm font-bold text-amber-950">Ravioli App Version</h2>
-                  <p className="text-[11px] font-medium text-amber-800/75">
-                    Release notes & updates
+                  <p
+                    className={`text-[11px] font-medium ${
+                      VERSION_TAP_HINTS[versionTaps] || justUnlockedChefHat
+                        ? 'font-bold text-amber-700'
+                        : 'text-amber-800/75'
+                    }`}
+                  >
+                    {VERSION_TAP_HINTS[versionTaps] ??
+                      (justUnlockedChefHat ? 'Chef Oli unlocked! 🍝' : 'Release notes & updates')}
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-amber-500 px-3 py-1 font-mono text-xs font-black text-white shadow-2xs">
-                {APP_VERSION}
-              </span>
+              <button
+                type="button"
+                onClick={handleVersionTap}
+                aria-label={`App version ${APP_VERSION}`}
+                className="cursor-pointer rounded-full bg-amber-500 px-3 py-1 font-mono text-xs font-black text-white shadow-2xs select-none transition-transform active:scale-95"
+              >
+                <motion.span
+                  key={pillWiggleKey}
+                  initial={false}
+                  animate={
+                    pillWiggleKey > 0
+                      ? { rotate: [0, -10, 10, -6, 4, 0], scale: [1, 1.15, 0.95, 1.06, 1] }
+                      : undefined
+                  }
+                  transition={{ duration: 0.35 }}
+                  className="inline-block"
+                >
+                  {APP_VERSION}
+                </motion.span>
+              </button>
             </div>
+
+            {justUnlockedChefHat && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                className="flex items-center justify-between gap-2.5 rounded-2xl border border-amber-400/70 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-100/80 p-3.5 shadow-sm"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/90 shadow-2xs">
+                    <AccessoryIcon id="chef_hat" className="h-8 w-9" />
+                  </span>
+                  <div>
+                    <p className="font-display text-xs font-black text-amber-950">
+                      Secret Unlocked: Chef Hat!
+                    </p>
+                    <p className="text-[11px] font-medium text-amber-900/80">
+                      Oli put it right on. Find it anytime in Oli’s Closet.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="shrink-0 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-black text-white shadow-xs transition-transform hover:bg-amber-600 active:scale-95"
+                >
+                  See Oli
+                </button>
+              </motion.div>
+            )}
 
             {availableVersion && onApplyUpdate && (
               <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-50 p-3.5 shadow-sm">

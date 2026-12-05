@@ -18,11 +18,12 @@ const empty: ClosetState = { outfit: {}, owned: [] };
 
 describe('closet shop', () => {
   it('prices rise item by item, with the suit as the most expensive', () => {
-    const prices = ACCESSORIES.map((a) => a.price);
+    const shopItems = ACCESSORIES.filter((a) => !a.secret);
+    const prices = shopItems.map((a) => a.price);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     expect(new Set(prices).size).toBe(prices.length);
     expect(prices[0]).toBeGreaterThan(0);
-    expect(ACCESSORIES[ACCESSORIES.length - 1]).toBe(suit);
+    expect(shopItems[shopItems.length - 1]).toBe(suit);
   });
 
   it('only lets you buy what the Churu stash can pay for', () => {
@@ -81,5 +82,18 @@ describe('closet shop', () => {
     let outfit = toggleInOutfit({}, suit);
     outfit = toggleInOutfit(outfit, raincoat);
     expect(outfit).toEqual({ body: 'raincoat' });
+  });
+
+  it('keeps the secret Chef Hat out of Churu shop affordability and equips it on unlock', () => {
+    const chefHat = accessoryById('chef_hat')!;
+    expect(chefHat).toBeDefined();
+    expect(chefHat.secret).toBe(true);
+    expect(chefHat.slot).toBe('head');
+    expect(canAfford(chefHat, 999)).toBe(false);
+    expect(hasAffordableItem(empty, 0)).toBe(false);
+
+    const unlocked = withPurchase(empty, chefHat);
+    expect(unlocked).toEqual({ owned: ['chef_hat'], outfit: { head: 'chef_hat' } });
+    expect(sanitizeCloset(unlocked)).toEqual(unlocked);
   });
 });

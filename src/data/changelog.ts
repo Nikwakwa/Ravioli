@@ -7,6 +7,14 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.7.7',
+    date: '2026-12-05',
+    title: 'A Little Secret 🍝',
+    changes: [
+      'Hid a secret Easter egg near the app version number—try tapping around to find it!',
+    ],
+  },
+  {
     version: 'v1.7.6',
     date: '2026-12-04',
     title: 'Balanced Minigames ⚖️',

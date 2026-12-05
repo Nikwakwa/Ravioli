@@ -96,7 +96,7 @@ export function ClosetDrawer({
         </div>
 
         <ul className="grid grid-cols-2 gap-2">
-          {ACCESSORIES.map((item) => {
+          {ACCESSORIES.filter((item) => !item.secret || isOwned(closet, item.id)).map((item) => {
             const owned = isOwned(closet, item.id);
             const wearing = closet.outfit[item.slot] === item.id;
             const affordable = canAfford(item, churuStash);
@@ -156,6 +156,14 @@ export function ClosetDrawer({
                   <span className="min-w-0 leading-tight">
                     <span className="flex items-center gap-1">
                       <span className="truncate text-xs font-extrabold">{item.name}</span>
+                      {item.secret && (
+                        <span
+                          title="Secret Easter egg item"
+                          className="shrink-0 rounded-full bg-amber-400/25 px-1.5 py-0.2 text-[9px] font-black text-amber-900"
+                        >
+                          ✨ Secret
+                        </span>
+                      )}
                       {item.seasonalTag && (
                         <span
                           title={inSeason ? `${item.seasonalTag.label} pick!` : `${item.seasonalTag.label} item`}

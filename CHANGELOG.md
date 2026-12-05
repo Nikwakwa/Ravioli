@@ -4,6 +4,12 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.7` — 2026-12-05
+### A Little Secret 🍝
+- Hid a secret Easter egg near the app version number—try tapping around to find it!
+
+---
+
 ## `v1.7.6` — 2026-12-04
 ### Balanced Minigames ⚖️
 - Dialed back Active minigame speeds and widened catch zones slightly so 3/3 feels crisp and fair on mobile.

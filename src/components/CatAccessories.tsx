@@ -155,6 +155,49 @@ function Scarf({ back = false }: { back?: boolean }) {
   );
 }
 
+function ChefHat() {
+  return (
+    <g>
+      {/* Fluffy white toque puffs */}
+      <circle cx={78} cy={22} r={11.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
+      <circle cx={122} cy={22} r={11.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
+      <circle cx={100} cy={14} r={14.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
+      {/* Fill seam between puffs so the crown reads as one puffy toque */}
+      <ellipse cx={100} cy={24} rx={25} ry={11} fill="#fffdf9" />
+      {/* Soft top highlight */}
+      <path d="M90 7 Q100 3 110 7" stroke="#ffffff" strokeWidth={2.4} fill="none" strokeLinecap="round" opacity={0.9} />
+      {/* Gentle chef toque pleat lines */}
+      <g stroke="#e2d7c8" strokeWidth={1.2} fill="none" strokeLinecap="round" opacity={0.85}>
+        <path d="M84 21 Q86 27 87 32" />
+        <path d="M100 18 V31" />
+        <path d="M116 21 Q114 27 113 32" />
+      </g>
+      {/* Structured white headband sitting snugly between Oli's ears */}
+      <path
+        d="M71 31 Q100 25 129 31 L132 42 Q100 35 68 42 Z"
+        fill="#fffaf2"
+        stroke="#d8cfc2"
+        strokeWidth={1.1}
+        strokeLinejoin="round"
+      />
+      {/* Warm Italian-red trim stripe */}
+      <path d="M70 38.5 Q100 32.5 130 38.5" stroke="#dc3545" strokeWidth={2} fill="none" strokeLinecap="round" />
+      {/* Tiny golden ravioli emblem centered on the band */}
+      <rect
+        x={96.5}
+        y={30.5}
+        width={7}
+        height={7}
+        rx={1.5}
+        fill="#f5b841"
+        stroke="#c8861e"
+        strokeWidth={0.9}
+        transform="rotate(45 100 34)"
+      />
+    </g>
+  );
+}
+
 function AccessoryShape({ id, back }: { id: AccessoryId; back: boolean }) {
   switch (id) {
     case 'flower_crown':
@@ -163,6 +206,8 @@ function AccessoryShape({ id, back }: { id: AccessoryId; back: boolean }) {
       return <WinterBeanie />;
     case 'detective_cap':
       return <DetectiveCap />;
+    case 'chef_hat':
+      return <ChefHat />;
     case 'sunglasses':
       return back ? null : <Sunglasses />;
     case 'bowtie':
@@ -234,6 +279,7 @@ const ICON_VIEWBOX: Record<AccessoryId, string> = {
   winter_beanie: '56 0 88 56',
   scarf: '44 104 112 60',
   detective_cap: '54 4 92 56',
+  chef_hat: '58 -3 84 52',
   raincoat: '0 0 60 60',
   sunglasses: '40 60 120 40',
   suit: '0 0 60 60',

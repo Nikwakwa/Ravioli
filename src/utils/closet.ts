@@ -13,7 +13,8 @@ export type AccessoryId =
   | 'detective_cap'
   | 'raincoat'
   | 'sunglasses'
-  | 'suit';
+  | 'suit'
+  | 'chef_hat';
 export type AccessorySlot = 'head' | 'face' | 'neck' | 'body';
 
 export interface SeasonalTag {
@@ -32,6 +33,8 @@ export interface Accessory {
   price: number;
   /** Optional seasonal or weather highlight shown in Oli's Closet. */
   seasonalTag?: SeasonalTag;
+  /** Hidden from the shop until unlocked via an Easter egg. */
+  secret?: boolean;
 }
 
 /**
@@ -59,6 +62,7 @@ export const ACCESSORIES: Accessory[] = [
   },
   { id: 'sunglasses', name: 'Sunglasses', slot: 'face', price: 14 },
   { id: 'suit', name: 'Fancy Suit', slot: 'body', price: 20 },
+  { id: 'chef_hat', name: 'Chef Hat', slot: 'head', price: 0, secret: true },
 ];
 
 export type Outfit = Partial<Record<AccessorySlot, AccessoryId>>;
@@ -90,7 +94,7 @@ export function isOwned(state: ClosetState, id: AccessoryId): boolean {
 }
 
 export function canAfford(item: Accessory, churuStash: number): boolean {
-  return churuStash >= item.price;
+  return !item.secret && churuStash >= item.price;
 }
 
 /** True when there is something left to buy that the Churu stash can pay for. */
@@ -188,4 +192,12 @@ export function toggleAccessory(id: AccessoryId): void {
 export function addPurchase(id: AccessoryId): void {
   const item = accessoryById(id);
   if (item) commit(withPurchase(state, item));
+}
+
+/** Unlocks a secret Easter egg accessory for free and puts it on Oli right away. Returns true on first unlock. */
+export function unlockSecretAccessory(id: AccessoryId): boolean {
+  const item = accessoryById(id);
+  if (!item || isOwned(state, id)) return false;
+  commit(withPurchase(state, item));
+  return true;
 }
