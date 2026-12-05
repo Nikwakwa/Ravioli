@@ -632,7 +632,45 @@ function mutateStats(
   return newUnlocks;
 }
 
-export function trackBoxNap(now = Date.now()): BadgeUnlock[] {
+/**
+ * Repeat visits only count once per this window, so tapping the box or the room switcher
+ * over and over can't farm medals (and their Churu rewards) in seconds.
+ */
+export const BADGE_VISIT_MIN_GAP_MS = 10 * 60_000;
+
+const LS_BADGE_LAST_COUNTED = 'ravioli:v1:badge_last_counted';
+
+function loadLastCounted(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(LS_BADGE_LAST_COUNTED);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** True (and remembers `now`) when this kind of visit hasn't been counted within `minGapMs`. */
+function claimVisitSlot(kind: string, now: number, minGapMs: number): boolean {
+  if (minGapMs <= 0) return true;
+  const last = loadLastCounted();
+  const prev = last[kind];
+  if (typeof prev === 'number' && now >= prev && now - prev < minGapMs) return false;
+  try {
+    localStorage.setItem(LS_BADGE_LAST_COUNTED, JSON.stringify({ ...last, [kind]: now }));
+  } catch {
+    /* no-op */
+  }
+  return true;
+}
+
+export function trackBoxNap(now = Date.now(), minGapMs = 0): BadgeUnlock[] {
+  if (!claimVisitSlot('box', now, minGapMs)) return [];
   return mutateStats((s) => ({ ...s, boxNaps: s.boxNaps + 1 }), now);
 }
 
@@ -682,7 +720,8 @@ export function trackClean(now = Date.now()): BadgeUnlock[] {
   return mutateStats((s) => ({ ...s, cleanCount: s.cleanCount + 1 }), now);
 }
 
-export function trackBalconyVisit(now = Date.now()): BadgeUnlock[] {
+export function trackBalconyVisit(now = Date.now(), minGapMs = 0): BadgeUnlock[] {
+  if (!claimVisitSlot('balcony', now, minGapMs)) return [];
   return mutateStats((s) => ({ ...s, balconyVisits: s.balconyVisits + 1 }), now);
 }
 

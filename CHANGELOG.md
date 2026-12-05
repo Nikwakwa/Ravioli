@@ -4,6 +4,14 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.7.8` — 2026-12-05
+### Polish & Fixes 🧹
+- Surprise moments now pop up on their own again while you hang out in the living room.
+- Fixed badge farming, a Vacation streak bug, and the craving timer showing an extra minute.
+- Cleaner top bar and shop cards on small phones, plus clearer alerts and hints.
+
+---
+
 ## `v1.7.7` — 2026-12-05
 ### A Little Secret 🍝
 - Hid a secret Easter egg near the app version number—try tapping around to find it!

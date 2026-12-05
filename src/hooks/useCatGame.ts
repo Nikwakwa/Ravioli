@@ -119,6 +119,7 @@ import {
   claimDailyQuestReward,
   protectStreakForVacation,
   recordQuestEvent,
+  refreshStreakProtectionOnResume,
   syncDailyQuestsForToday,
   type QuestEvent,
 } from '../utils/dailyQuests';
@@ -505,7 +506,12 @@ function saveTummyAcheUntil(untilMs: number) {
   }
 }
 
-export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id'>) => void) {
+export function useCatGame(
+  player: string | null,
+  onNotice: (n: Omit<Notice, 'id'>) => void,
+  /** True while a full-screen intro (e.g. first-run welcome) covers Oli: no new cravings start until it closes. */
+  holdCravings = false,
+) {
   const storageRef = useRef<CatStorage | null>(null);
   const noticeRef = useRef(onNotice);
   noticeRef.current = onNotice;
@@ -940,14 +946,28 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
     }
   }, [live?.isSleeping, spot]);
 
-  // Spontaneous roaming when awake & idle (every ~15 minutes) across Living Room & Balcony
+  // Spontaneous roaming when awake & idle (every ~15 minutes). He only wanders to the other room while
+  // you were away (app start / coming back); while you're watching, he stays in the room on screen.
+  const mayChangeRoomRef = useRef(true);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') mayChangeRoomRef.current = true;
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
   useEffect(() => {
     if (!live || live.isSleeping || live.isDeceased || live.isPaused || busy) return;
+    const mayChangeRoom = mayChangeRoomRef.current;
+    mayChangeRoomRef.current = false;
     const lastRoam = loadLastRoamAt();
     const elapsed = now - lastRoam;
     if (elapsed > 15 * 60_000) {
       saveLastRoamAt(now);
-      const pool = live.lifeStage === 'newborn' ? NEWBORN_SPOTS : VALID_SPOTS;
+      const basePool = live.lifeStage === 'newborn' ? NEWBORN_SPOTS : VALID_SPOTS;
+      const currentScene = sceneForSpot(spot);
+      const pool = mayChangeRoom ? basePool : basePool.filter((s) => sceneForSpot(s) === currentScene);
+      if (pool.length === 0) return;
       const nextSpot = pool[Math.floor(Math.random() * pool.length)];
       if (nextSpot !== spot) {
         setSpotState(nextSpot);
@@ -1044,7 +1064,11 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
     saveAlertedMap(nextAlerted);
 
     if (alerts.length > 0) {
-      const first = alerts[0];
+      // Show the most urgent need first: critical before low, then the emptiest meter.
+      const first = [...alerts].sort(
+        (a, b) =>
+          (a.level === 'critical' ? 0 : 1) - (b.level === 'critical' ? 0 : 1) || live[a.stat] - live[b.stat],
+      )[0];
       noticeRef.current({ text: first.title, tone: first.tone });
       vibrate([30, 50, 30]);
       // Only send OS system notifications when the app is hidden in the background,
@@ -1179,7 +1203,7 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
     }
 
     // Otherwise, if Oli is awake & feeling fine, schedule his next Attention Call!
-    if (live.isSleeping || tummyAche || live.isPaused || live.isDeceased) return;
+    if (live.isSleeping || tummyAche || live.isPaused || live.isDeceased || holdCravings) return;
     const lastWhimAt = loadLastWhimAt();
     const elapsedSinceLast = Date.now() - lastWhimAt;
     const waitMs = Math.max(8_000, whimCooldownAfter(lastWhimAt) - elapsedSinceLast);
@@ -1189,11 +1213,14 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
       if (document.visibilityState !== 'visible') return;
       const candidate = pickCandidateWhim(live);
       if (!candidate) return;
+      const spawnedAt = Date.now();
       const nextWhim: CatWhim = {
         ...candidate,
-        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        expiresAt: Date.now() + WHIM_DURATION_MS,
+        id: `${spawnedAt.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        expiresAt: spawnedAt + WHIM_DURATION_MS,
       };
+      // Sync the clock so the bubble's countdown starts at the real time left (not a stale tick).
+      setNow(spawnedAt);
       setWhim(nextWhim);
       playSound('meow');
       saveActiveWhim(nextWhim);
@@ -1206,7 +1233,7 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
     }, waitMs);
 
     return () => window.clearTimeout(spawnTimer);
-  }, [ready, live, whim, now, tummyAche, clearWhim, commit]);
+  }, [ready, live, whim, now, tummyAche, holdCravings, clearWhim, commit]);
 
   // Passive room mess & litter box catch-up: spawn 1 fur tumbleweed per MESS_SPAWN_HOURS (2.5h) elapsed, up to 3 max.
   // Also dirty the litter box if away for 3.5h+.
@@ -1502,7 +1529,11 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
 
       // 4. Fullness check on meals
       if (action.maxHunger !== undefined && live.hunger >= action.maxHunger) {
-        triggerRefusal(`😋 ${live.name} is too full! Play with him first.`);
+        triggerRefusal(
+          live.lifeStage === 'newborn'
+            ? `😋 ${live.name}’s tummy is full — try again in a little while.`
+            : `😋 ${live.name} is full — try again later, or give a small treat.`,
+        );
         return;
       }
 
@@ -1822,7 +1853,7 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
           },
           cooldownSound,
         );
-        handleBadgeUnlocks(trackPet(nowMs));
+        // Extra taps during the Joy cooldown still get a reaction, but only real pets count toward the Purr Engine badge.
         trackQuest({ type: 'pet' });
         if (spot === 'box') trackQuest({ type: 'box_spot' });
         if (isBalconySpot(spot)) trackQuest({ type: 'balcony_visit' });
@@ -2068,6 +2099,7 @@ export function useCatGame(player: string | null, onNotice: (n: Omit<Notice, 'id
       saveLastLitterAt(nowMs);
       saveLastWhimAt(nowMs);
       saveLastRoamAt(nowMs);
+      refreshStreakProtectionOnResume(nowMs);
       noticeRef.current({ text: '▶️ Care clock resumed.', tone: 'info' });
       vibrate([20, 60, 20]);
       void commit(mutator, PAUSE_ACTION_ID, 'Resumed the care clock');

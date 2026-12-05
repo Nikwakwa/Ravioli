@@ -39,7 +39,7 @@ export function DailyQuestsModal({
   const completedCount = countCompletedQuests(questState);
   const totalCount = questState.quests.length;
   const allDone = areAllQuestsDone(questState);
-  const visibleStreak = getVisibleStreak(questState, nowMs);
+  const visibleStreak = getVisibleStreak(questState, nowMs, isPaused);
   const caredToday = questState.lastCaredDay === localDayKey(nowMs);
   // Preview the exact streak day today's reward will pay on (avoids Day 3→4 +2→+1 bait-and-switch).
   const todayStreak = caredToday ? Math.max(1, visibleStreak) : visibleStreak + 1;
@@ -120,7 +120,7 @@ export function DailyQuestsModal({
               </span>
             )}
           </div>
-          {(isPaused || questState.pausedProtectionDay) && (
+          {isPaused && visibleStreak > 0 && (
             <p className="mt-2 rounded-xl bg-sky-500/12 px-2.5 py-1 text-[10px] font-bold text-sky-900">
               ✈️ Vacation Mode keeps your streak safe while you’re away.
             </p>

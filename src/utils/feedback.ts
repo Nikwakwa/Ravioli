@@ -4,7 +4,11 @@ import { playSound } from './sound';
 /** Android haptics (silently ignored where unsupported, e.g. iOS / desktop). */
 export function vibrate(pattern: number | number[]): void {
   try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(pattern);
+    if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
+    // Browsers block (and log an error for) vibration before the player has touched the page.
+    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+    if (activation && !activation.hasBeenActive) return;
+    navigator.vibrate(pattern);
   } catch {
     /* no-op */
   }

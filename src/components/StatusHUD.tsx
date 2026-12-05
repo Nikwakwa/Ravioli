@@ -124,11 +124,11 @@ export function StatusHUD({
         >
           <span className="text-xl leading-none select-none">{badge.emoji}</span>
           <div className="min-w-0 leading-tight">
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5">
               <span className="font-display text-sm font-bold">{live.name}</span>
               <span
                 title={stageMeta.fullName}
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
+                className={`truncate rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
                   night
                     ? 'bg-amber-400/20 text-amber-200'
                     : 'bg-amber-500/15 text-amber-900'
@@ -136,39 +136,27 @@ export function StatusHUD({
               >
                 {stageMeta.emoji} {stageMeta.label}
               </span>
-              {live.isPaused && (
-                <button
-                  type="button"
-                  onClick={onOpenPause ?? onOpenMenu}
-                  title="Clock paused"
-                  aria-label="Care clock paused — manage Vacation Mode"
-                  className={`rounded-full bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[10px] font-black transition-transform active:scale-95 animate-pulse ${night ? 'text-sky-200' : 'text-sky-800'}`}
-                >
-                  ✈️ Paused
-                </button>
-              )}
-              {live.livesLeft < 9 && (
-                <span
-                  title="Lives Remaining"
-                  className={`rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-extrabold ${night ? 'text-amber-300' : 'text-amber-700'}`}
-                >
-                  🐾 {live.livesLeft}/9
-                </span>
-              )}
-              {live.isCalm && !tummyAche && (
-                <span className={`rounded-full bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-extrabold ${night ? 'text-purple-300' : 'text-purple-700'}`}>
-                  ✨ Zen
-                </span>
-              )}
-              {tummyAche && (
-                <span className={`rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-extrabold ${night ? 'text-rose-300' : 'text-rose-600'}`}>
-                  Stuffed
-                </span>
-              )}
             </div>
-            <p className={`truncate text-[10px] font-bold ${night ? 'text-indigo-100' : 'text-amber-800/90'}`}>
-              {badge.label}
-            </p>
+            {live.isPaused ? (
+              <button
+                type="button"
+                onClick={onOpenPause ?? onOpenMenu}
+                title="Clock paused — tap to manage Vacation Mode"
+                aria-label="Care clock paused — manage Vacation Mode"
+                className={`mt-0.5 block max-w-full truncate rounded-full border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10px] font-black transition-transform active:scale-95 ${night ? 'text-sky-200' : 'text-sky-800'}`}
+              >
+                ✈️ Paused
+              </button>
+            ) : (
+              <p className={`truncate text-[10px] font-bold ${night ? 'text-indigo-100' : 'text-amber-800/90'}`}>
+                {live.livesLeft < 9 && (
+                  <span title={`${live.livesLeft} of 9 lives left`} className={night ? 'text-amber-300' : 'text-amber-700'}>
+                    🐾 {live.livesLeft}/9 ·{' '}
+                  </span>
+                )}
+                {badge.label}
+              </p>
+            )}
           </div>
         </div>
 
@@ -177,12 +165,12 @@ export function StatusHUD({
           <div
             title={`Churu stash: ${churuStash}. ${churuPoints}/${CHURU_POINTS_PER_TUBE} points toward the next one.`}
             aria-label={`${churuStash} Churu tubes, ${churuPoints} of ${CHURU_POINTS_PER_TUBE} points toward the next one`}
-            className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold shadow-sm backdrop-blur-md ${surface}`}
+            className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-extrabold shadow-sm backdrop-blur-md min-[360px]:px-3 ${surface}`}
           >
             <span className="text-sm leading-none">🍬</span>
             <span className="tabular-nums font-mono text-xs">{churuStash}</span>
-            {/* Progress toward the next tube */}
-            <span aria-hidden="true" className="flex items-center gap-0.5">
+            {/* Progress toward the next tube (hidden on very narrow phones to leave room for Oli's name card) */}
+            <span aria-hidden="true" className="hidden items-center gap-0.5 min-[360px]:flex">
               {Array.from({ length: CHURU_POINTS_PER_TUBE }, (_, i) => (
                 <span
                   key={i}
@@ -214,10 +202,10 @@ export function StatusHUD({
                   ? 'Open Menu (update ready)'
                   : 'Open Menu'
             }
-            className={`relative flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold shadow-sm backdrop-blur-md transition-all hover:bg-amber-100/40 active:scale-95 ${surface}`}
+            className={`relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full border px-2.5 text-xs font-extrabold shadow-sm backdrop-blur-md transition-all hover:bg-amber-100/40 active:scale-95 min-[360px]:px-3.5 ${surface}`}
           >
             <BookOpen className={`h-3.5 w-3.5 ${night ? 'text-amber-300' : 'text-amber-600'}`} />
-            <span>Menu</span>
+            <span className="hidden min-[360px]:inline">Menu</span>
             {(hasUpdate || hasUnseenBadges) && (
               <span
                 data-testid="menu-badge-dot"
