@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { STAT_META, type ParticleKind } from '../data/actions';
 import type { GameEvent } from '../hooks/useCatGame';
 import { STAT_KEYS, type CatSpot, type LifeStage, type Mood, type PetZone, type StatKey } from '../types';
+import { pickDailyMoodThought, type DailyMoodId } from '../utils/dailyMood';
 import { pickPetZoneLine } from '../utils/petZones';
 import { STAT_ICONS } from './statIcons';
 
@@ -76,15 +77,20 @@ const SPOT_BUBBLE_OFFSETS: Record<CatSpot, { left: string; bottom: string }> = {
   balcony_floor: { left: '35%', bottom: '280px' },
 };
 
+const COMFORTABLE_MOODS: ReadonlySet<Mood> = new Set(['ecstatic', 'happy', 'content', 'relaxed']);
+
 /**
- * Renders floating "+35 Hunger" stat bubbles, tap-to-pet thought bubbles, and
- * burst particles (hearts, water ripples, purr waves, calming mist, sparkles, crumbs) around Oli.
+ * Renders floating "+35 Hunger" stat bubbles, tap-to-pet thought bubbles, dream murmurs,
+ * and burst particles (hearts, water ripples, purr waves, calming mist, sparkles, crumbs) around Oli.
  */
 export function FloatingEffects({
   event,
   tapHeartKey,
   mood,
+  dailyMoodId,
+  dreamThought,
   targetPos,
+  containerWidth,
   spot = 'rug',
   lifeStage = 'adult',
   petZone,
@@ -92,7 +98,10 @@ export function FloatingEffects({
   event: GameEvent | null;
   tapHeartKey: number;
   mood: Mood;
+  dailyMoodId?: DailyMoodId;
+  dreamThought?: { key: number; text: string } | null;
   targetPos?: { x: number; y: number };
+  containerWidth?: number;
   spot?: CatSpot;
   lifeStage?: LifeStage;
   petZone?: PetZone;
@@ -109,22 +118,84 @@ export function FloatingEffects({
       ? NEWBORN_PET_LINES
       : (PET_LINES[mood] ?? PET_LINES.content);
   const spotLines = SPOT_PET_LINES[spot] ?? SPOT_PET_LINES.rug;
+  const canUseDailyMoodThought = Boolean(dailyMoodId && COMFORTABLE_MOODS.has(mood));
+
   // Use distinct reaction lines for nose boops, back strokes & belly traps when awake;
-  // chin rubs keep alternating between cozy mood lines and spot-specific lines.
-  const petLine =
-    petZone && petZone !== 'chin' && mood !== 'sleeping' && mood !== 'deceased'
-      ? pickPetZoneLine(petZone, tapHeartKey)
-      : tapHeartKey % 2 === 1 && spot !== 'rug' && lifeStage !== 'newborn'
+  // chin rubs weave together Oli's mood lines, spot-specific lines, and today's Daily Mood lines.
+  let petLine: string;
+  if (petZone && petZone !== 'chin' && mood !== 'sleeping' && mood !== 'deceased') {
+    petLine = pickPetZoneLine(petZone, tapHeartKey);
+  } else if (canUseDailyMoodThought && dailyMoodId) {
+    if (spot !== 'rug' && lifeStage !== 'newborn') {
+      const mod = tapHeartKey % 3;
+      petLine =
+        mod === 1
+          ? spotLines[Math.floor(tapHeartKey / 3) % spotLines.length]
+          : mod === 2
+            ? pickDailyMoodThought(dailyMoodId, Math.floor(tapHeartKey / 3))
+            : petLines[Math.floor(tapHeartKey / 3) % petLines.length];
+    } else {
+      petLine =
+        tapHeartKey % 2 === 1
+          ? pickDailyMoodThought(dailyMoodId, Math.floor(tapHeartKey / 2))
+          : petLines[Math.floor(tapHeartKey / 2) % petLines.length];
+    }
+  } else {
+    petLine =
+      tapHeartKey % 2 === 1 && spot !== 'rug' && lifeStage !== 'newborn'
         ? spotLines[Math.floor(tapHeartKey / 2) % spotLines.length]
         : petLines[tapHeartKey % petLines.length];
+  }
 
   const pos = SPOT_BUBBLE_OFFSETS[spot];
 
+  // Clamp thought & stat bubbles inside narrow phone screens so sofa_bed (right side) never clips.
+  const HALF_THOUGHT = 122;
+  const HALF_STAT = 56;
+  const EDGE = 8;
+  let thoughtX = targetPos?.x ?? 0;
+  let statX = targetPos?.x ?? 0;
+  if (targetPos && containerWidth && containerWidth > 0) {
+    const minT = HALF_THOUGHT + EDGE;
+    const maxT = containerWidth - HALF_THOUGHT - EDGE;
+    thoughtX = minT <= maxT ? Math.min(maxT, Math.max(minT, targetPos.x)) : containerWidth / 2;
+
+    const minS = HALF_STAT + EDGE;
+    const maxS = containerWidth - HALF_STAT - EDGE;
+    statX = minS <= maxS ? Math.min(maxS, Math.max(minS, targetPos.x)) : containerWidth / 2;
+  }
+  const thoughtTailShift = targetPos
+    ? Math.max(-HALF_THOUGHT + 16, Math.min(HALF_THOUGHT - 16, targetPos.x - thoughtX))
+    : 0;
+
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {/* Tap-to-pet thought bubble + floating heart */}
+      {/* Tap-to-pet or sleep-dream murmur thought bubble */}
       <AnimatePresence>
-        {tapHeartKey > 0 && (
+        {dreamThought ? (
+          <motion.div
+            key={`dream-thought-${dreamThought.key}`}
+            initial={{ opacity: 0, y: 12, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: -20, scale: [0.8, 1.03, 1, 0.96] }}
+            transition={{ duration: 2.2, times: [0, 0.14, 0.82, 1], ease: 'easeOut' }}
+            style={
+              targetPos
+                ? { left: `${thoughtX}px`, top: `${targetPos.y - 10}px` }
+                : { left: pos.left, bottom: pos.bottom }
+            }
+            className={`absolute z-20 flex -translate-x-1/2 flex-col items-center ${
+              targetPos ? '-translate-y-full' : ''
+            }`}
+          >
+            <div className="rounded-2xl border border-indigo-300/80 bg-white/95 px-3 py-1 text-xs font-extrabold whitespace-nowrap text-indigo-950 shadow-md">
+              {dreamThought.text}
+            </div>
+            <div
+              style={{ transform: `translateX(${thoughtTailShift}px) rotate(45deg)` }}
+              className="-mt-1 h-2 w-2 border-r border-b border-indigo-300/80 bg-white/95"
+            />
+          </motion.div>
+        ) : tapHeartKey > 0 ? (
           <motion.div
             key={`tap-${tapHeartKey}`}
             initial={{ opacity: 0, y: 12, scale: 0.8 }}
@@ -132,7 +203,7 @@ export function FloatingEffects({
             transition={{ duration: 1.8, times: [0, 0.15, 0.8, 1], ease: 'easeOut' }}
             style={
               targetPos
-                ? { left: `${targetPos.x}px`, top: `${targetPos.y - 10}px` }
+                ? { left: `${thoughtX}px`, top: `${targetPos.y - 10}px` }
                 : { left: pos.left, bottom: pos.bottom }
             }
             className={`absolute z-20 flex -translate-x-1/2 flex-col items-center ${
@@ -142,9 +213,12 @@ export function FloatingEffects({
             <div className="rounded-2xl border border-amber-900/10 bg-white/95 px-3 py-1 text-xs font-extrabold whitespace-nowrap text-amber-950 shadow-md">
               {petLine}
             </div>
-            <div className="-mt-1 h-2 w-2 rotate-45 border-r border-b border-amber-900/10 bg-white/95" />
+            <div
+              style={{ transform: `translateX(${thoughtTailShift}px) rotate(45deg)` }}
+              className="-mt-1 h-2 w-2 border-r border-b border-amber-900/10 bg-white/95"
+            />
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
 
       {/* Floating stat bubbles */}
@@ -154,7 +228,7 @@ export function FloatingEffects({
             key={`bubbles-${event.key}`}
             style={
               targetPos
-                ? { left: `${targetPos.x}px`, top: `${targetPos.y - 12}px` }
+                ? { left: `${statX}px`, top: `${targetPos.y - 12}px` }
                 : { left: pos.left, bottom: pos.bottom }
             }
             className={`absolute z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 ${
@@ -172,7 +246,7 @@ export function FloatingEffects({
                   animate={{ opacity: [0, 1, 1, 0], y: -56 - i * 10, scale: [0.75, 1.06, 1] }}
                   transition={{ duration: 1.9, delay: i * 0.14, ease: 'easeOut' }}
                   style={{ backgroundColor: meta.soft, borderColor: meta.color, color: '#3b2416' }}
-                  className="flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-extrabold shadow-md"
+                  className="flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-extrabold whitespace-nowrap shadow-md"
                 >
                   <Icon className="h-3.5 w-3.5" style={{ color: meta.color }} />
                   <span>

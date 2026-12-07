@@ -1,4 +1,5 @@
 import type { CatAnimation, CatStats, CatWhim, LifeStage, LiveCat, StatKey } from '../types';
+import { doesWhimMatchMood, type DailyMoodId } from '../utils/dailyMood';
 import { isStageAtLeast, isStageAtMost } from '../utils/lifeStage';
 
 export type ActionCategory = 'feed' | 'play' | 'care';
@@ -438,10 +439,12 @@ export function getVisibleActionsForCategory(
 /**
  * Selects a context-aware whim/craving that Oli can actually perform right now
  * (respects life stage unlocks, never picks a meal when full or play when tired).
+ * When `dailyMoodId` is provided, cravings matching today's Daily Mood get 2× weight.
  */
 export function pickCandidateWhim(
   live: LiveCat,
   seed: number = Math.random(),
+  dailyMoodId?: DailyMoodId,
 ): Omit<CatWhim, 'id' | 'expiresAt'> | null {
   if (live.isSleeping) return null;
 
@@ -498,8 +501,12 @@ export function pickCandidateWhim(
     candidates.push({ actionId: 'brush', label: 'Brush Coat', emoji: '🪮' });
   }
 
-  const idx = Math.min(candidates.length - 1, Math.max(0, Math.floor(seed * candidates.length)));
-  return candidates[idx];
+  const pool = dailyMoodId
+    ? candidates.flatMap((c) => (doesWhimMatchMood(dailyMoodId, c.actionId) ? [c, c] : [c]))
+    : candidates;
+
+  const idx = Math.min(pool.length - 1, Math.max(0, Math.floor(seed * pool.length)));
+  return pool[idx];
 }
 
 // ---------------------------------------------------------------------------

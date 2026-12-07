@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionDock } from './components/ActionDock';
 import { ClosetDrawer, HangerIcon, useCloset } from './components/ClosetDrawer';
 import { DailyQuestsModal } from './components/DailyQuestsModal';
+import { DreamBubble } from './components/DreamBubble';
 import { EmergencyRevivalModal } from './components/EmergencyRevivalModal';
 import { FloatingEffects } from './components/FloatingEffects';
 import { FortuneModal, useFortune } from './components/FortuneModal';
@@ -26,6 +27,7 @@ import {
   type BalconyVisitor,
 } from './utils/balconyVisitors';
 import { hasAffordableItem } from './utils/closet';
+import { doesDreamMatchMood } from './utils/dailyMood';
 import { getActiveRoomDecor, hasAffordableDecor } from './utils/roomDecor';
 import {
   countCompletedQuests,
@@ -46,6 +48,7 @@ import {
 import { OnboardingModal } from './components/OnboardingModal';
 import { BadgeCelebrationModal } from './components/BadgeCelebrationModal';
 import { GrowthCelebrationModal } from './components/GrowthCelebrationModal';
+import { createNapDream, nextDreamDelayMs, type ActiveNapDream } from './utils/napDreams';
 import { hasSeenOnboarding, loadPlayer, markOnboardingSeen, savePlayer } from './utils/player';
 import type { CatSpot, PetZone } from './types';
 import { defaultPetZoneForSpot } from './utils/petZones';
@@ -121,6 +124,8 @@ export function App() {
   const [visitorStartled, setVisitorStartled] = useState(false);
   const [surpriseMoment, setSurpriseMoment] = useState<SurpriseMoment | null>(null);
   const [surpriseResolved, setSurpriseResolved] = useState(false);
+  const [activeDream, setActiveDream] = useState<ActiveNapDream | null>(null);
+  const [dreamThought, setDreamThought] = useState<{ key: number; text: string } | null>(null);
   const [menuTab, setMenuTab] = useState<MenuTab>('rules');
   const [menuHighlightBadges, setMenuHighlightBadges] = useState<string[]>([]);
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => loadNotificationPrefs());
@@ -134,6 +139,11 @@ export function App() {
   const surpriseTimersRef = useRef<{ checkIn?: number; idle?: number; expire?: number }>({});
   const lastSurpriseKindRef = useRef<SurpriseMomentKind | null>(null);
   const checkInRolledRef = useRef(false);
+  const dreamTimersRef = useRef<{ spawn?: number; expire?: number }>({});
+  const dreamThoughtTimerRef = useRef<number | undefined>(undefined);
+  const dreamThoughtSeqRef = useRef(0);
+  const lastDreamIdRef = useRef<string | null>(null);
+  const dreamFirstInSessionRef = useRef(true);
 
   useEffect(() => {
     return () => {
@@ -144,6 +154,9 @@ export function App() {
       window.clearTimeout(surpriseTimersRef.current.checkIn);
       window.clearTimeout(surpriseTimersRef.current.idle);
       window.clearTimeout(surpriseTimersRef.current.expire);
+      window.clearTimeout(dreamTimersRef.current.spawn);
+      window.clearTimeout(dreamTimersRef.current.expire);
+      window.clearTimeout(dreamThoughtTimerRef.current);
     };
   }, []);
 
@@ -175,6 +188,7 @@ export function App() {
     base,
     live,
     mood,
+    dailyMood,
     tummyAche,
     messes,
     litterBoxDirty,
@@ -201,6 +215,7 @@ export function App() {
     petOli,
     interactBalconyVisitor,
     interactSurpriseMoment,
+    interactDreamBubble,
     cleanMess,
     scoopLitterBox,
     fulfillWhim,
@@ -473,6 +488,96 @@ export function App() {
     [surpriseMoment, setSpot],
   );
 
+  // Nap Dream Bubbles: gentle dream clouds floating above sleeping Oli
+  const overlayCoveringScene =
+    showOnboarding ||
+    menuOpen ||
+    closetOpen ||
+    decorOpen ||
+    fortuneOpen ||
+    questsOpen ||
+    Boolean(badgeCelebration) ||
+    Boolean(growthCelebration);
+
+  const canSpawnDream =
+    ready &&
+    Boolean(live) &&
+    Boolean(live?.isSleeping) &&
+    scene === 'living_room' &&
+    !live?.isPaused &&
+    !live?.isDeceased &&
+    !overlayCoveringScene;
+
+  const dreamStageRef = useRef(live?.lifeStage ?? 'adult');
+  dreamStageRef.current = live?.lifeStage ?? 'adult';
+
+  useEffect(() => {
+    window.clearTimeout(dreamTimersRef.current.spawn);
+    window.clearTimeout(dreamTimersRef.current.expire);
+
+    if (!canSpawnDream) {
+      dreamFirstInSessionRef.current = true;
+      setActiveDream(null);
+      return;
+    }
+
+    if (activeDream) {
+      const remainMs = Math.max(1000, activeDream.expiresAt - Date.now());
+      dreamTimersRef.current.expire = window.setTimeout(() => {
+        setActiveDream(null);
+      }, remainMs);
+      return () => window.clearTimeout(dreamTimersRef.current.expire);
+    }
+
+    let pendingAfterHidden = false;
+    const scheduleDream = () => {
+      window.clearTimeout(dreamTimersRef.current.spawn);
+      const waitMs = nextDreamDelayMs(dreamFirstInSessionRef.current);
+      dreamTimersRef.current.spawn = window.setTimeout(() => {
+        if (document.visibilityState === 'hidden') {
+          pendingAfterHidden = true;
+          return;
+        }
+        dreamFirstInSessionRef.current = false;
+        const next = createNapDream(dreamStageRef.current, Date.now(), lastDreamIdRef.current);
+        lastDreamIdRef.current = next.dream.id;
+        setActiveDream(next);
+      }, waitMs);
+    };
+
+    scheduleDream();
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && pendingAfterHidden) {
+        pendingAfterHidden = false;
+        scheduleDream();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearTimeout(dreamTimersRef.current.spawn);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [canSpawnDream, activeDream]);
+
+  const handlePopDream = useCallback(
+    (dreamToPop: ActiveNapDream) => {
+      if (!interactDreamBubble(dreamToPop)) return;
+      window.clearTimeout(dreamTimersRef.current.expire);
+      setActiveDream(null);
+      setDreamThought({ key: ++dreamThoughtSeqRef.current, text: dreamToPop.dream.reactionLine });
+      window.clearTimeout(dreamThoughtTimerRef.current);
+      dreamThoughtTimerRef.current = window.setTimeout(() => setDreamThought(null), 2300);
+    },
+    [interactDreamBubble],
+  );
+
+  const handleTapDailyMood = useCallback(() => {
+    playSound('pop');
+    pushNotice({ text: dailyMood.toastTip, tone: 'info' });
+  }, [dailyMood.toastTip, pushNotice]);
+
   // Automatically refresh Luxembourg atmosphere (weather, real sunrise/sunset) on launch and resume
   useEffect(() => {
     let cancelled = false;
@@ -613,6 +718,10 @@ export function App() {
     lastPetTapRef.current = t;
     const resolvedZone = zone ?? defaultPetZoneForSpot(spot);
     if (petOli(resolvedZone)) {
+      if (dreamThought) {
+        window.clearTimeout(dreamThoughtTimerRef.current);
+        setDreamThought(null);
+      }
       setLastPetZone(resolvedZone);
       setTapHeartKey((k) => k + 1);
     }
@@ -933,6 +1042,8 @@ export function App() {
           <StatusHUD
             live={live}
             mood={mood}
+            dailyMood={dailyMood}
+            onTapDailyMood={handleTapDailyMood}
             tummyAche={tummyAche}
             messCount={messes.length}
             litterBoxDirty={litterBoxDirty}
@@ -997,17 +1108,20 @@ export function App() {
           </AnimatePresence>
         </div>
 
-        {/* Center stage overlay: floating effects, whims, messes & quick room switcher */}
+        {/* Center stage overlay: floating effects, whims, dream bubbles, messes & quick room switcher */}
         <div ref={stageRef} className="pointer-events-none relative z-10 flex flex-1 items-end justify-center pb-5">
           <FloatingEffects
             event={event}
             tapHeartKey={tapHeartKey}
             mood={mood}
+            dailyMoodId={dailyMood.id}
+            dreamThought={dreamThought}
             spot={spot}
             lifeStage={live.lifeStage}
             petZone={lastPetZone}
             // Keep short-lived pet/stat bubbles from sliding under the HUD on short phones
             targetPos={{ x: targetHeadPos.x, y: Math.max(targetHeadPos.y, 56) }}
+            containerWidth={containerSize.width}
           />
           <WhimBubble
             whim={whim}
@@ -1016,6 +1130,14 @@ export function App() {
             spot={spot}
             targetPos={targetHeadPos}
             containerWidth={containerSize.width}
+          />
+          <DreamBubble
+            dream={activeDream}
+            onPop={handlePopDream}
+            targetPos={targetHeadPos}
+            containerWidth={containerSize.width}
+            bonusMoodActive={doesDreamMatchMood(dailyMood.id)}
+            isNight={isNight}
           />
           {scene === 'living_room' && <RoomMesses messes={messes} onClean={cleanMess} />}
 

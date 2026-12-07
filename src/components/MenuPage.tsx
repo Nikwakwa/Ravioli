@@ -518,6 +518,7 @@ Time: ${new Date().toISOString()}`;
                 <h3 className="font-display text-xs font-bold text-amber-950">Cravings, Quests & Minigames</h3>
               </div>
               <ul className="flex list-disc flex-col gap-1 pl-4 text-xs font-medium text-amber-900/85">
+                <li><strong>Daily Mood:</strong> Oli wakes up with a new vibe each day (under his meters) — match what he’s into for +4 bonus Joy.</li>
                 <li><strong>Daily Quests &amp; Streak:</strong> Tap 📋 to see 3 daily goals. Finish all 3 for +1 🍬 (+2 🍬 on Day 3 &amp; weekly streak milestones).</li>
                 <li><strong>Cravings:</strong> Every 12–20 min Oli wants something. Fulfill it for 2× Joy + 1 churu point 🍬 (chin scratches give Joy only).</li>
                 <li><strong>Minigames:</strong> Score 3/3 in any Active or Brain game for +1 churu point 🍬.</li>
@@ -532,6 +533,7 @@ Time: ${new Date().toISOString()}`;
               </div>
               <ul className="flex list-disc flex-col gap-1 pl-4 text-xs font-medium text-amber-900/85">
                 <li><strong>Naps:</strong> Auto-naps below {AUTO_NAP_ENERGY} Energy (+{stageRates.sleeping.energy}/hr, wakes at 100 Energy). Wake early at {MIN_WAKE_ENERGY}+.</li>
+                <li><strong>Dream Bubbles:</strong> Tap floating dream clouds while Oli naps to see his paws twitch or hear sleepy purrs (+3 Joy).</li>
                 <li><strong>Vacation Mode:</strong> Pause the clock in Vacation tab when you travel.</li>
                 <li><strong>9 Lives:</strong> Extreme neglect ({NEGLECT_DEATH_HOURS}h without food/water) costs 1 life.</li>
               </ul>

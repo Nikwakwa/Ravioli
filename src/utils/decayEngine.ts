@@ -309,6 +309,37 @@ export function applyEffect<T extends CatStats>(stats: T, effect: Partial<CatSta
   return out;
 }
 
+/**
+ * Applies a stat boost while Oli is sleeping (e.g. popping a Nap Dream Bubble)
+ * without extending his nap via `MIN_NAP_HOURS` when he is in the final 15 minutes
+ * before waking up naturally.
+ */
+export function applySleepingBoostPreservingWake(
+  base: CatState,
+  effect: Partial<CatStats>,
+  now: TimeInput = Date.now(),
+): CatState {
+  const nowMs = toMs(now);
+  const live = computeLiveStats(base, nowMs);
+  if (!base.is_sleeping || !live.isSleeping || base.paused_at || live.isDeceased) {
+    return applyEffect(materialize(base, nowMs), effect);
+  }
+
+  const baseStartMs = Date.parse(base.last_updated_at);
+  if (!Number.isFinite(baseStartMs)) {
+    return applyEffect(materialize(base, nowMs), effect);
+  }
+
+  const baseGrowth = sanitizeGrowthHours(base.growth_hours, ADULT_GROWTH_HOURS);
+  const baseStage = stageFromGrowthHours(baseGrowth);
+  const napHours = hoursUntilNaturalWake(base.energy, baseStage);
+  const wakeMs = baseStartMs + napHours * MS_PER_HOUR;
+  const maxSafeAnchorMs = Math.max(baseStartMs, wakeMs - MIN_NAP_HOURS * MS_PER_HOUR);
+  const anchorMs = Math.min(nowMs, maxSafeAnchorMs);
+
+  return applyEffect(materialize(base, anchorMs), effect);
+}
+
 /** Nudges growth forward on active care actions, capped permanently at Adult Oli. */
 export function addGrowthBonus(state: CatState, bonusHours: number): CatState {
   if (bonusHours <= 0 || state.deceased_at || state.paused_at) return state;

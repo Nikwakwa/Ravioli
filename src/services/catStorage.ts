@@ -19,7 +19,9 @@ import type { ActivityEntry, CatState, NewActivity, SyncMode, SyncStatus } from 
 import { BALCONY_ACTION_ID } from '../utils/balconyVisitors';
 import { clampStat, createDefaultCatState, createNewGameCatState } from '../utils/decayEngine';
 import { ADULT_GROWTH_HOURS, roundGrowthHours, sanitizeGrowthHours } from '../utils/lifeStage';
+import { DREAM_ACTION_ID } from '../utils/napDreams';
 import { hasSeenOnboarding } from '../utils/player';
+import { SURPRISE_ACTION_ID } from '../utils/surpriseMoments';
 
 export const ACTIVITY_LIMIT = 10;
 
@@ -116,6 +118,13 @@ export function sanitizeActivity(raw: unknown): ActivityEntry | null {
     message = 'Gave Oli chin scratches — purr session!';
   } else if (actionId === BALCONY_ACTION_ID) {
     message = 'Oli pounced at a balcony visitor!';
+  } else if (actionId === SURPRISE_ACTION_ID) {
+    message = 'Caught Oli in a playful surprise moment!';
+  } else if (actionId === DREAM_ACTION_ID) {
+    const rawMsg = typeof r.message === 'string' ? r.message : '';
+    message = rawMsg.toLowerCase().includes('twitch')
+      ? 'Oli’s paws twitched in a sweet nap dream!'
+      : 'Oli purred softly in his sleep!';
   } else if (actionId === SLEEP_ACTION_ID) {
     const rawMsg = typeof r.message === 'string' ? r.message : '';
     message = rawMsg.toLowerCase().includes('woke')

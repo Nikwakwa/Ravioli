@@ -21,6 +21,7 @@ import { isBalconySpot, sceneForSpot, STAT_KEYS } from '../types';
 import {
   addGrowthBonus,
   applyEffect,
+  applySleepingBoostPreservingWake,
   computeLiveStats,
   deriveMood,
   hoursUntilNaturalWake,
@@ -116,6 +117,18 @@ import {
   type BalconyVisitor,
 } from '../utils/balconyVisitors';
 import {
+  DAILY_MOOD_JOY_BONUS,
+  doesCareActionMatchMood,
+  doesDreamMatchMood,
+  doesNapMatchMood,
+  doesPetMatchMood,
+  doesSurpriseMatchMood,
+  doesVisitorMatchMood,
+  getDailyMood,
+  SLEEP_MOOD_BONUS_COOLDOWN_MS,
+  type DailyMoodDef,
+} from '../utils/dailyMood';
+import {
   claimDailyQuestReward,
   protectStreakForVacation,
   recordQuestEvent,
@@ -123,6 +136,13 @@ import {
   syncDailyQuestsForToday,
   type QuestEvent,
 } from '../utils/dailyQuests';
+import {
+  DREAM_ACTION_ID,
+  DREAM_JOY_BOOST,
+  DREAM_REWARD_COOLDOWN_MS,
+  getDreamTapFeedback,
+  type ActiveNapDream,
+} from '../utils/napDreams';
 import { defaultPetZoneForSpot, PET_ZONE_META } from '../utils/petZones';
 import {
   getSurpriseTapReaction,
@@ -151,6 +171,42 @@ const LS_LAST_WHIM_AT = 'ravioli:v1:last_whim_at';
 const LS_SPOT = 'ravioli:v1:cat_spot';
 const LS_LAST_ROAM_AT = 'ravioli:v1:last_roam_at';
 const LS_LAST_SEEN_STAGE = 'ravioli:v1:last_seen_stage';
+const LS_PET_MOOD_TOAST_DAY = 'ravioli:v1:pet_mood_toast_day';
+const LS_LAST_NAP_MOOD_AT = 'ravioli:v1:last_nap_mood_at';
+
+function hasShownPetMoodToastToday(dayKey: string): boolean {
+  try {
+    return window.localStorage.getItem(LS_PET_MOOD_TOAST_DAY) === dayKey;
+  } catch {
+    return false;
+  }
+}
+
+function markPetMoodToastShown(dayKey: string): void {
+  try {
+    window.localStorage.setItem(LS_PET_MOOD_TOAST_DAY, dayKey);
+  } catch {
+    // ignore
+  }
+}
+
+function loadLastNapMoodAt(): number {
+  try {
+    const raw = window.localStorage.getItem(LS_LAST_NAP_MOOD_AT);
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveLastNapMoodAt(ms: number): void {
+  try {
+    window.localStorage.setItem(LS_LAST_NAP_MOOD_AT, String(ms));
+  } catch {
+    // ignore
+  }
+}
 
 const NEWBORN_SPOTS: readonly CatSpot[] = ['sofa_bed', 'rug', 'box'];
 
@@ -546,6 +602,7 @@ export function useCatGame(
   const delayedTimersRef = useRef<number[]>([]);
   const lastPetRef = useRef<number>(0);
   const lastVisitorRewardRef = useRef<number>(0);
+  const lastDreamRewardRef = useRef<number>(0);
 
   const scheduleDelayed = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -848,6 +905,11 @@ export function useCatGame(
   }, [acceptState]);
 
   const live: LiveCat | null = useMemo(() => (base ? computeLiveStats(base, now) : null), [base, now]);
+
+  const dailyMood: DailyMoodDef = useMemo(
+    () => getDailyMood(now, live?.lifeStage ?? 'adult'),
+    [now, live?.lifeStage],
+  );
 
   // Keep today's 3 Daily Quests in sync with the current calendar day & life stage
   useEffect(() => {
@@ -1211,7 +1273,7 @@ export function useCatGame(
     const spawnTimer = window.setTimeout(() => {
       // Never start a craving while the app is in the background — nobody would see it.
       if (document.visibilityState !== 'visible') return;
-      const candidate = pickCandidateWhim(live);
+      const candidate = pickCandidateWhim(live, Math.random(), dailyMood.id);
       if (!candidate) return;
       const spawnedAt = Date.now();
       const nextWhim: CatWhim = {
@@ -1233,7 +1295,7 @@ export function useCatGame(
     }, waitMs);
 
     return () => window.clearTimeout(spawnTimer);
-  }, [ready, live, whim, now, tummyAche, holdCravings, clearWhim, commit]);
+  }, [ready, live, whim, now, tummyAche, holdCravings, dailyMood.id, clearWhim, commit]);
 
   // Passive room mess & litter box catch-up: spawn 1 fur tumbleweed per MESS_SPAWN_HOURS (2.5h) elapsed, up to 3 max.
   // Also dirty the litter box if away for 3.5h+.
@@ -1607,8 +1669,10 @@ export function useCatGame(
         updateChuruStash((c) => c - 1);
       }
 
-      // 9. Check if this action fulfills Oli's active Attention Call / Whim + apply Minigame bonuses!
+      // 9. Check if this action fulfills Oli's active Attention Call / Whim + apply Minigame & Daily Mood bonuses!
       const matchedWhim = whim && whim.actionId === action.id;
+      const matchedDailyMood = doesCareActionMatchMood(dailyMood.id, action);
+      const willSootheTummy = tummyAche && Boolean(action.soothesTummy);
       const finalEffect: Partial<CatStats> = { ...action.effect };
       const mgReward =
         minigameHits !== undefined ? computeMinigameReward(minigameHits, MINIGAME_ROUNDS) : null;
@@ -1621,28 +1685,47 @@ export function useCatGame(
         clearWhim();
         const baseJoy = finalEffect.happiness ?? 8;
         finalEffect.happiness = Math.max(16, baseJoy * 2);
+      }
+
+      if (matchedDailyMood) {
+        finalEffect.happiness = (finalEffect.happiness ?? 0) + DAILY_MOOD_JOY_BONUS;
+      }
+
+      const moodSuffix = matchedDailyMood ? ` (${dailyMood.emoji} +${DAILY_MOOD_JOY_BONUS})` : '';
+
+      if (matchedWhim) {
         const churuText = earnChuruPoints(1 + (mgReward?.churuPoints ?? 0));
         noticeRef.current({
-          text: `🎉 Craving fulfilled! +${finalEffect.happiness} Joy · ${churuText}`,
+          text: `🎉 Craving fulfilled! +${finalEffect.happiness} Joy${moodSuffix} · ${churuText}`,
           tone: 'info',
         });
       } else if (mgReward) {
         if (mgReward.tier === 'perfect') {
           const churuText = earnChuruPoints(mgReward.churuPoints);
           noticeRef.current({
-            text: `🏆 3/3 Perfect! +${finalEffect.happiness} Joy · ${churuText}`,
+            text: `🏆 3/3 Perfect! +${finalEffect.happiness} Joy${moodSuffix} · ${churuText}`,
             tone: 'info',
           });
         } else if (mgReward.bonusJoy > 0) {
           noticeRef.current({
-            text: `✨ 2/3 Great! +${finalEffect.happiness} Joy`,
+            text: `✨ 2/3 Great! +${finalEffect.happiness} Joy${moodSuffix}`,
+            tone: 'info',
+          });
+        } else if (matchedDailyMood && !willSootheTummy) {
+          noticeRef.current({
+            text: `${dailyMood.emoji} ${dailyMood.label} bonus! (+${DAILY_MOOD_JOY_BONUS} extra Joy)`,
             tone: 'info',
           });
         }
+      } else if (matchedDailyMood && !willSootheTummy) {
+        noticeRef.current({
+          text: `${dailyMood.emoji} ${dailyMood.label} bonus! (+${DAILY_MOOD_JOY_BONUS} extra Joy)`,
+          tone: 'info',
+        });
       }
 
       // 10. Soothe tummy ache if using Brush
-      if (tummyAche && action.soothesTummy) {
+      if (willSootheTummy) {
         clearTummyAche();
         noticeRef.current({
           text: '🧡 Tummy ache soothed!',
@@ -1717,6 +1800,7 @@ export function useCatGame(
       tummyAche,
       churuStash,
       whim,
+      dailyMood,
       messes.length,
       litterBoxDirty,
       scoopLitterBox,
@@ -1794,17 +1878,28 @@ export function useCatGame(
       const matchedWhim = whim && whim.actionId === PET_ACTION_ID;
       if (matchedWhim || (nowMs - lastPetRef.current >= PET_COOLDOWN_MS && !busy)) {
         lastPetRef.current = nowMs;
-        const joyDelta = matchedWhim ? PET_JOY_BOOST * 2 : PET_JOY_BOOST;
+        const matchedDailyMood = doesPetMatchMood(dailyMood.id, spot);
+        const basePetJoy = matchedWhim ? PET_JOY_BOOST * 2 : PET_JOY_BOOST;
+        const joyDelta = basePetJoy + (matchedDailyMood ? DAILY_MOOD_JOY_BONUS : 0);
         const boost: Partial<CatStats> = { happiness: joyDelta };
 
         if (matchedWhim) {
           // Petting is just one tap, so it gives extra Joy but no churu points.
           clearWhim();
           noticeRef.current({
-            text: `🎉 Craving fulfilled! +${joyDelta} Joy`,
+            text: `🎉 Craving fulfilled! +${joyDelta} Joy${matchedDailyMood ? ` (${dailyMood.emoji} +${DAILY_MOOD_JOY_BONUS})` : ''}`,
             tone: 'info',
           });
           trackQuest({ type: 'fulfill_whim' });
+        } else if (matchedDailyMood) {
+          const todayKey = localDayKey(nowMs);
+          if (!hasShownPetMoodToastToday(todayKey)) {
+            markPetMoodToastShown(todayKey);
+            noticeRef.current({
+              text: `${dailyMood.emoji} ${dailyMood.label} bonus! (+${DAILY_MOOD_JOY_BONUS} extra Joy)`,
+              tone: 'info',
+            });
+          }
         }
 
         playEvent(
@@ -1866,6 +1961,7 @@ export function useCatGame(
       busy,
       tummyAche,
       whim,
+      dailyMood,
       messes.length,
       litterBoxDirty,
       spot,
@@ -1893,7 +1989,9 @@ export function useCatGame(
 
       const nowMs = Date.now();
       const reaction = getSurpriseTapReaction(moment, live.name);
-      const boost: Partial<CatStats> = { happiness: SURPRISE_JOY_BOOST };
+      const matchedDailyMood = doesSurpriseMatchMood(dailyMood.id);
+      const joyGain = SURPRISE_JOY_BOOST + (matchedDailyMood ? DAILY_MOOD_JOY_BONUS : 0);
+      const boost: Partial<CatStats> = { happiness: joyGain };
 
       saveLastSurpriseAt(nowMs);
       vibrate(reaction.haptic);
@@ -1910,8 +2008,12 @@ export function useCatGame(
         reaction.sound,
       );
 
+      const toastText = matchedDailyMood
+        ? reaction.toast.replace(`(+${SURPRISE_JOY_BOOST} Joy)`, `(+${joyGain} Joy · ${dailyMood.emoji})`)
+        : reaction.toast;
+
       noticeRef.current({
-        text: reaction.toast,
+        text: toastText,
         tone: 'info',
       });
 
@@ -1934,6 +2036,7 @@ export function useCatGame(
     [
       base,
       live,
+      dailyMood,
       messes.length,
       litterBoxDirty,
       player,
@@ -1962,7 +2065,9 @@ export function useCatGame(
       const nowMs = Date.now();
       const meta = VISITOR_META[visitor.kind];
       const offCooldown = nowMs - lastVisitorRewardRef.current >= BALCONY_VISITOR_COOLDOWN_MS;
-      const boost: Partial<CatStats> = offCooldown ? { happiness: BALCONY_VISITOR_JOY } : {};
+      const matchedDailyMood = offCooldown && doesVisitorMatchMood(dailyMood.id);
+      const joyGain = offCooldown ? BALCONY_VISITOR_JOY + (matchedDailyMood ? DAILY_MOOD_JOY_BONUS : 0) : 0;
+      const boost: Partial<CatStats> = joyGain > 0 ? { happiness: joyGain } : {};
 
       vibrate([20, 35, 20, 45]);
       playEvent({
@@ -1977,7 +2082,7 @@ export function useCatGame(
 
       noticeRef.current({
         text: offCooldown
-          ? `${meta.pounceLine(live.name)} (+${BALCONY_VISITOR_JOY} Joy)`
+          ? `${meta.pounceLine(live.name)} (+${joyGain} Joy${matchedDailyMood ? ` · ${dailyMood.emoji}` : ''})`
           : meta.pounceLine(live.name),
         tone: 'info',
       });
@@ -1999,7 +2104,49 @@ export function useCatGame(
 
       return true;
     },
-    [base, live, messes.length, litterBoxDirty, player, playEvent, commit, triggerRefusal, handleBadgeUnlocks, trackQuest, scheduleDelayed],
+    [base, live, dailyMood, messes.length, litterBoxDirty, player, playEvent, commit, triggerRefusal, handleBadgeUnlocks, trackQuest, scheduleDelayed],
+  );
+
+  /** Tapping one of Oli's floating Nap Dream Bubbles makes his paws twitch or makes him purr in his sleep! */
+  const interactDreamBubble = useCallback(
+    (activeDream: ActiveNapDream): boolean => {
+      if (!base || !live || !live.isSleeping || live.isDeceased) return false;
+      if (live.isPaused) {
+        triggerRefusal('✈️ Care clock is paused. Resume in Menu or header.');
+        return false;
+      }
+
+      const nowMs = Date.now();
+      const offCooldown = nowMs - lastDreamRewardRef.current >= DREAM_REWARD_COOLDOWN_MS;
+      const matchedDailyMood = offCooldown && doesDreamMatchMood(dailyMood.id);
+      const joyGain = offCooldown ? DREAM_JOY_BOOST + (matchedDailyMood ? DAILY_MOOD_JOY_BONUS : 0) : 0;
+      const boost: Partial<CatStats> = joyGain > 0 ? { happiness: joyGain } : {};
+      const fb = getDreamTapFeedback(activeDream.dream);
+
+      vibrate(fb.haptic);
+      playEvent(
+        {
+          actionId: DREAM_ACTION_ID,
+          player: player ?? 'You',
+          remote: false,
+          effect: boost,
+          particles: activeDream.dream.reactionKind === 'paw_twitch' ? ['sparkles', 'purr'] : ['hearts', 'purr'],
+          animation: fb.animation,
+          durationMs: 2200,
+        },
+        fb.sound,
+      );
+
+      if (offCooldown) {
+        lastDreamRewardRef.current = nowMs;
+        const mutator = (b: CatState): CatState =>
+          addGrowthBonus(applySleepingBoostPreservingWake(b, boost, nowMs), CARE_ACTION_GROWTH_BONUS * 0.5);
+        void commit(mutator, DREAM_ACTION_ID, fb.log(live.name));
+      }
+
+      return true;
+    },
+    [base, live, dailyMood.id, player, playEvent, commit, triggerRefusal],
   );
 
   /** Tapping the Whim thought bubble directly above Oli's head performs the requested action! */
@@ -2060,9 +2207,23 @@ export function useCatGame(
       return;
     }
 
+    const nowMs = Date.now();
+    const napMoodBonus =
+      target &&
+      doesNapMatchMood(dailyMood.id) &&
+      nowMs - loadLastNapMoodAt() >= SLEEP_MOOD_BONUS_COOLDOWN_MS;
+    if (napMoodBonus) {
+      saveLastNapMoodAt(nowMs);
+      noticeRef.current({
+        text: `${dailyMood.emoji} ${dailyMood.label} tucked in! (+${DAILY_MOOD_JOY_BONUS} Joy)`,
+        tone: 'info',
+      });
+    }
+    const sleepBoost: Partial<CatStats> = napMoodBonus ? { happiness: DAILY_MOOD_JOY_BONUS } : {};
+
     vibrate(target ? [20, 80, 20] : 30);
-    saveLastMessAt(Date.now());
-    saveLastLitterAt(Date.now());
+    saveLastMessAt(nowMs);
+    saveLastLitterAt(nowMs);
     if (target) {
       setSpot('sofa_bed', true);
     }
@@ -2071,15 +2232,18 @@ export function useCatGame(
       actionId: SLEEP_ACTION_ID,
       player: player ?? 'You',
       remote: false,
-      effect: {},
-      particles: [],
+      effect: sleepBoost,
+      particles: napMoodBonus ? ['hearts'] : [],
       animation: 'yawning',
       durationMs: 1600,
     });
-    const mutator = (b: CatState): CatState => ({ ...materialize(b, Date.now()), is_sleeping: target });
+    const mutator = (b: CatState): CatState => ({
+      ...applyEffect(materialize(b, Date.now()), sleepBoost),
+      is_sleeping: target,
+    });
     const message = target ? `Tucked ${live.name} in for a cozy nap` : `Gently woke ${live.name} up from his nap`;
     void commit(mutator, SLEEP_ACTION_ID, message);
-  }, [live, busy, player, playEvent, commit, triggerRefusal, setSpot]);
+  }, [live, busy, dailyMood, player, playEvent, commit, triggerRefusal, setSpot]);
 
   /** Freezes or unfreezes time drift so travel/flights don't cause unintended decay or neglect. */
   const togglePause = useCallback(() => {
@@ -2168,6 +2332,7 @@ export function useCatGame(
     base,
     live,
     mood,
+    dailyMood,
     tummyAche,
     messes,
     litterBoxDirty,
@@ -2199,6 +2364,7 @@ export function useCatGame(
     petOli,
     interactBalconyVisitor,
     interactSurpriseMoment,
+    interactDreamBubble,
     cleanMess,
     scoopLitterBox,
     fulfillWhim,

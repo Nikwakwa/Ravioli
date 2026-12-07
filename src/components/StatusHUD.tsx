@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { BookOpen, Volume2, VolumeX } from 'lucide-react';
 import { CHURU_POINTS_PER_TUBE, DEFAULT_CHURU_STASH, STAT_META } from '../data/actions';
 import { STAT_KEYS, type LiveCat, type Mood } from '../types';
+import { DAILY_MOOD_JOY_BONUS, type DailyMoodDef } from '../utils/dailyMood';
 import { NEED_THRESHOLD } from '../utils/decayEngine';
 import { formatRemainingGrowth, STAGE_META } from '../utils/lifeStage';
 import { isMuted, playSound, setMuted, subscribeMuted } from '../utils/sound';
@@ -50,6 +51,8 @@ function SoundToggle({ night, surface }: { night: boolean; surface: string }) {
 export interface StatusHUDProps {
   live: LiveCat;
   mood: Mood;
+  dailyMood?: DailyMoodDef;
+  onTapDailyMood?: () => void;
   tummyAche?: boolean;
   messCount?: number;
   litterBoxDirty?: boolean;
@@ -68,6 +71,8 @@ export interface StatusHUDProps {
 export function StatusHUD({
   live,
   mood,
+  dailyMood,
+  onTapDailyMood,
   tummyAche,
   messCount = 0,
   litterBoxDirty = false,
@@ -358,6 +363,37 @@ export function StatusHUD({
                   : `${growthPct}% · ${formatRemainingGrowth(live.hoursToNextStage)}`}
             </span>
           </div>
+        )}
+
+        {/* Oli's Daily Mood strip (fresh daily vibe + bonus hint) */}
+        {dailyMood && !live.isDeceased && (
+          <button
+            type="button"
+            data-testid="daily-mood-strip"
+            onClick={onTapDailyMood}
+            title={dailyMood.toastTip}
+            aria-label={dailyMood.toastTip}
+            className={`flex w-full items-center justify-between gap-2 border-t px-1 pt-1.5 text-left transition-opacity active:opacity-75 ${
+              night ? 'border-white/10' : 'border-amber-900/8'
+            } ${onTapDailyMood ? 'cursor-pointer' : 'cursor-default'}`}
+          >
+            <span
+              className={`flex min-w-0 items-center gap-1 truncate text-[10px] font-extrabold leading-none ${
+                night ? 'text-amber-200' : 'text-amber-950'
+              }`}
+            >
+              <span aria-hidden="true">{dailyMood.emoji}</span>
+              <span className={night ? 'text-indigo-200/75' : 'text-amber-900/65'}>Today:</span>
+              <span className="truncate">{dailyMood.label}</span>
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${
+                night ? 'bg-pink-400/20 text-pink-200' : 'bg-pink-500/12 text-pink-700'
+              }`}
+            >
+              {`${dailyMood.shortTip} +${DAILY_MOOD_JOY_BONUS} Joy`}
+            </span>
+          </button>
         )}
       </div>
     </header>

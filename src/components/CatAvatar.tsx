@@ -241,6 +241,13 @@ function expressionFor(mood: Mood, animation: CatAnimation, petting: boolean, li
       eyes = 'closed';
       mouth = 'yawn';
       break;
+    case 'dream_twitch':
+    case 'dream_purr':
+      eyes = 'closed';
+      mouth = 'smile';
+      blush = true;
+      earDroop = false;
+      break;
     default:
       break;
   }
@@ -255,6 +262,18 @@ function expressionFor(mood: Mood, animation: CatAnimation, petting: boolean, li
 
 function headMotion(animation: CatAnimation, sec: number, sleeping: boolean): { animate: TargetAndTransition; transition: Transition } {
   if (sleeping) {
+    if (animation === 'dream_twitch') {
+      return {
+        animate: { rotate: [0, -4.5, 3.5, -4.5, 2.5, -2, 0], y: [0, -2.5, 1, -2.5, 1, 0] },
+        transition: { duration: sec, ease: 'easeInOut' },
+      };
+    }
+    if (animation === 'dream_purr') {
+      return {
+        animate: { rotate: [0, -2.5, 0.5, -2.5, 0], y: [0, 1.8, 0.4, 1.8, 0] },
+        transition: { duration: sec, ease: 'easeInOut' },
+      };
+    }
     return {
       animate: { rotate: [0, 1.5, 0], y: [0, 1.5, 0] },
       transition: { duration: 4.5, repeat: Infinity, ease: 'easeInOut' },
@@ -1162,8 +1181,33 @@ export function CatAvatar({
   const [blinking, setBlinking] = useState(false);
   const [earTwitch, setEarTwitch] = useState(false);
   const [petting, setPetting] = useState(false);
-  const [activeAnim, setActiveAnim] = useState<CatAnimation>('idle');
-  const [animSec, setAnimSec] = useState(2.5);
+  const durations: Record<CatAnimation, number> = {
+    idle: 0,
+    eating: 2.6,
+    eating_egg: 2.4,
+    treat: 2.2,
+    churu: 3.0,
+    drinking: 2.8,
+    drinking_milk: 2.8,
+    purring: 3,
+    nose_boop: 1.5,
+    back_stretch: 2.0,
+    belly_trap: 1.8,
+    zoomies: 3.2,
+    playing: 3.2,
+    laser: 3.2,
+    tail_chase: 3.0,
+    red_ball: 3.2,
+    misting: 2.6,
+    brushing: 2.8,
+    yawning: 1.6,
+    refuse: 1.4,
+    pounce: 1.8,
+    dream_twitch: 2.2,
+    dream_purr: 2.2,
+  };
+  const [activeAnim, setActiveAnim] = useState<CatAnimation>(animation);
+  const [animSec, setAnimSec] = useState(() => durations[animation] || 2.5);
 
   // Map incoming animation trigger → timed active animation.
   useEffect(() => {
@@ -1171,34 +1215,12 @@ export function CatAvatar({
       setActiveAnim('idle');
       return;
     }
-    const durations: Record<CatAnimation, number> = {
-      idle: 0,
-      eating: 2.6,
-      eating_egg: 2.4,
-      treat: 2.2,
-      churu: 3.0,
-      drinking: 2.8,
-      drinking_milk: 2.8,
-      purring: 3,
-      nose_boop: 1.5,
-      back_stretch: 2.0,
-      belly_trap: 1.8,
-      zoomies: 3.2,
-      playing: 3.2,
-      laser: 3.2,
-      tail_chase: 3.0,
-      red_ball: 3.2,
-      misting: 2.6,
-      brushing: 2.8,
-      yawning: 1.6,
-      refuse: 1.4,
-      pounce: 1.8,
-    };
     const sec = durations[animation];
     setActiveAnim(animation);
     setAnimSec(sec);
     const t = window.setTimeout(() => setActiveAnim('idle'), sec * 1000);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animation, animationKey]);
 
   // Random natural blinking.
@@ -1287,7 +1309,10 @@ export function CatAvatar({
     onPet(zone);
   };
 
-  const anim = sleeping && activeAnim !== 'misting' ? 'idle' : activeAnim;
+  const anim =
+    sleeping && activeAnim !== 'misting' && activeAnim !== 'dream_twitch' && activeAnim !== 'dream_purr'
+      ? 'idle'
+      : activeAnim;
   const expr = expressionFor(mood, anim, petting, lifeStage);
   const head = headMotion(anim, animSec, sleeping);
   const sad = expr.earDroop;
@@ -1320,7 +1345,7 @@ export function CatAvatar({
     eyes: expr.eyes,
     mouth: expr.mouth,
     earDroop: expr.earDroop,
-    earTwitch,
+    earTwitch: earTwitch || anim === 'dream_twitch',
     blush: expr.blush,
     blinking: blinking && !sleeping,
     uid,
@@ -1409,12 +1434,12 @@ export function CatAvatar({
                             ? { y: [0, -12, 0, -16, 0, -10, 0] }
                             : petting
                               ? { y: [0, -6, 0] }
-                              : anim === 'purring'
+                              : anim === 'purring' || anim === 'dream_purr'
                                 ? { x: [0, -0.7, 0.7, -0.7, 0.7, 0] }
                                 : { y: 0, x: 0, rotate: 0, scale: 1, scaleX: 1, scaleY: 1 }
           }
           transition={
-            anim === 'purring'
+            anim === 'purring' || anim === 'dream_purr'
               ? { duration: 0.18, repeat: Math.round(animSec / 0.18) }
               : anim === 'pounce'
                 ? { duration: animSec, times: [0, 0.16, 0.3, 0.44, 0.58, 0.8, 1], ease: 'easeInOut' }
@@ -1459,17 +1484,64 @@ export function CatAvatar({
                         </g>
                       )}
                     </motion.g>
-                    <TailStripes
-                      d={
-                        vis.babyTail
-                          ? 'M165 195 C166 208 136 211 118 208'
-                          : 'M168 194 C172 212 120 214 96 210 C80 208 64 206 56 200'
+                    <motion.g
+                      style={{ originX: 0.9, originY: 0.9 }}
+                      animate={
+                        anim === 'dream_twitch'
+                          ? { rotate: [0, 3.5, -2.5, 4, -2, 0] }
+                          : { rotate: 0 }
                       }
-                      width={vis.babyTail ? 10 : 13}
-                      vis={vis}
-                    />
-                    <ellipse cx={82} cy={200} rx={11} ry={5} fill={C.cream} />
-                    <ellipse cx={112} cy={201} rx={11} ry={5} fill={C.cream} />
+                      transition={{ duration: anim === 'dream_twitch' ? animSec : 0.4, ease: 'easeInOut' }}
+                    >
+                      <TailStripes
+                        d={
+                          vis.babyTail
+                            ? 'M165 195 C166 208 136 211 118 208'
+                            : 'M168 194 C172 212 120 214 96 210 C80 208 64 206 56 200'
+                        }
+                        width={vis.babyTail ? 10 : 13}
+                        vis={vis}
+                      />
+                    </motion.g>
+                    <motion.g
+                      animate={
+                        anim === 'dream_twitch'
+                          ? { x: [0, -4, 2, -5, 2, -3, 0], y: [0, -11, -2, -12, -2, -8, 0] }
+                          : { x: 0, y: 0 }
+                      }
+                      transition={{ duration: anim === 'dream_twitch' ? animSec : 0.35, ease: 'easeInOut' }}
+                    >
+                      <ellipse cx={82} cy={200} rx={11} ry={5.5} fill={C.cream} />
+                      <path d="M78 198 v4 M84 198 v4" stroke={C.creamShade} strokeWidth={1.2} strokeLinecap="round" />
+                    </motion.g>
+                    <motion.g
+                      animate={
+                        anim === 'dream_twitch'
+                          ? { x: [0, 3, -4, 3, -5, 2, 0], y: [0, -3, -11, -2, -12, -3, 0] }
+                          : { x: 0, y: 0 }
+                      }
+                      transition={{ duration: anim === 'dream_twitch' ? animSec : 0.35, ease: 'easeInOut' }}
+                    >
+                      <ellipse cx={112} cy={201} rx={11} ry={5.5} fill={C.cream} />
+                      <path d="M108 199 v4 M114 199 v4" stroke={C.creamShade} strokeWidth={1.2} strokeLinecap="round" />
+                    </motion.g>
+                    {anim === 'dream_twitch' && (
+                      <motion.g
+                        data-testid="dream-twitch-lines"
+                        stroke="#fbbf24"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        fill="none"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: [0, 1, 0.9, 1, 0] }}
+                        transition={{ duration: animSec, ease: 'easeInOut' }}
+                      >
+                        <path d="M58 184 Q52 178 58 172" />
+                        <path d="M64 188 Q58 182 63 176" />
+                        <path d="M134 184 Q140 178 134 172" />
+                        <path d="M128 188 Q134 182 129 176" />
+                      </motion.g>
+                    )}
                     <g transform="translate(-4 62) rotate(-10 100 80)">
                       <g
                         transform={
@@ -1483,6 +1555,11 @@ export function CatAvatar({
                         </motion.g>
                       </g>
                     </g>
+                    {anim === 'dream_purr' && (
+                      <g data-testid="dream-purr-waves" transform="translate(0 46)">
+                        <PurrWaves />
+                      </g>
+                    )}
                     <SleepZzz />
                   </motion.g>
                 )}

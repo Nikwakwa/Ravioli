@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.8.0',
+    date: '2026-12-07',
+    title: 'Daily Moods & Nap Dreams 💭😴',
+    changes: [
+      'Oli now wakes up with a fresh Daily Mood (like Extra Cuddly, Snack Hunter, or Sleepy Loaf) — match what he’s into for +4 bonus Joy.',
+      'Dream bubbles now float up while Oli naps — tap one to watch his paws twitch or hear him purr in his sleep (+3 Joy).',
+    ],
+  },
+  {
     version: 'v1.7.8',
     date: '2026-12-05',
     title: 'Polish & Fixes 🧹',

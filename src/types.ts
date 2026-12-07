@@ -150,4 +150,6 @@ export type CatAnimation =
   | 'brushing'
   | 'yawning'
   | 'refuse'
-  | 'pounce';
+  | 'pounce'
+  | 'dream_twitch'
+  | 'dream_purr';

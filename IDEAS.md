@@ -38,17 +38,7 @@ When an idea gets picked up, move it into [ROADMAP.md](ROADMAP.md) as a new phas
 
 ---
 
-## 🌤️ 4. Oli's Daily Mood
-
-**The idea:** Give Oli a different vibe each day so check-ins feel fresh even after he reaches Adult Oli.
-
-### What it adds
-- **Daily Vibes:** Each morning Oli wakes up with a playful mood (such as *Extra Cuddly*, *Snack Hunter*, *Bird Watcher*, or *Sleepy Loaf*).
-- **Matching Thoughts & Bonus:** His speech bubbles reflect the day's mood, and matching what he's into grants a small Joy bonus.
-
----
-
-## 🌱 5. Balcony Cat Grass & Catnip
+## 🌱 4. Balcony Cat Grass & Catnip
 
 **The idea:** Grow a small herb pot on the sunny balcony to give Oli fresh home-grown treats.
 
@@ -59,6 +49,10 @@ When an idea gets picked up, move it into [ROADMAP.md](ROADMAP.md) as a new phas
 ---
 
 ## ✅ Completed Ideas
+
+- **Oli’s Daily Mood & Nap Dream Bubbles (Shipped in v1.8.0):**
+  - Oli wakes up with a fresh non-repeating Daily Mood (*Extra Cuddly*, *Snack Hunter*, *Playful Pouncer*, *Sleepy Loaf*, *Bird Watcher*, or *Curious Whiskers*) with matching thoughts, weighted cravings, and +4 bonus Joy.
+  - Floating dream clouds appear while Oli naps on the sofa — tapping one makes his paws twitch or makes him purr in his sleep (+3 Joy, or +7 Joy on *Sleepy Loaf* days).
 
 - **Cozy Room Customization (Shipped in v1.7.0):**
   - Added the 🪴 **Room Decor** shop drawer to buy and toggle apartment swaps with Churu treats: Terracotta & Sage Plaid rugs, Fairy String Lights, Silly Box Stickers, Balcony Lavender Pots & Cat Grass Trays, plus year-round seasonal table decor (Cozy Pumpkins, Spring Tulip Vase, and Mini Christmas Tree).

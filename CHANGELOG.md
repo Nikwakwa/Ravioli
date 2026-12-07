@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.0` — 2026-12-07
+### Daily Moods & Nap Dreams 💭😴
+- Oli now wakes up with a fresh Daily Mood (like Extra Cuddly, Snack Hunter, or Sleepy Loaf) — match what he’s into for +4 bonus Joy.
+- Dream bubbles now float up while Oli naps — tap one to watch his paws twitch or hear him purr in his sleep (+3 Joy).
+
+---
+
 ## `v1.7.8` — 2026-12-05
 ### Polish & Fixes 🧹
 - Surprise moments now pop up on their own again while you hang out in the living room.

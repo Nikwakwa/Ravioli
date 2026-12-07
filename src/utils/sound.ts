@@ -24,7 +24,9 @@ export type SoundName =
   | 'chime'
   | 'ekekek'
   | 'sneeze'
-  | 'play_swat';
+  | 'play_swat'
+  | 'dream_twitch'
+  | 'dream_purr';
 
 const LS_MUTED = 'ravioli:v1:sound_muted';
 const MASTER_VOLUME = 1;
@@ -401,10 +403,29 @@ const SOUNDS: Record<SoundName, Player> = {
     voice(c, out, t, { dur: 0.13, peak: 0.22, freqs: [520, 820, 640], wave: 'sawtooth', trill: 34, lowpass: 2400 });
     voice(c, out, t + 0.14, { dur: 0.16, peak: 0.2, freqs: [660, 980, 740], wave: 'sawtooth', trill: 30, lowpass: 2500 });
   },
+
+  // Soft bubble pop + tiny muffled sleepy trill when Oli's paws twitch in a dream
+  dream_twitch: (c, out, t) => {
+    voice(c, out, t, { dur: 0.09, peak: 0.14, freqs: [580, 920], wave: 'sine', attack: 0.006 });
+    voice(c, out, t + 0.11, { dur: 0.18, peak: 0.13, freqs: [480, 620, 520], wave: 'triangle', trill: 26, lowpass: 1500 });
+    voice(c, out, t + 0.31, { dur: 0.14, peak: 0.1, freqs: [520, 660, 500], wave: 'triangle', trill: 24, lowpass: 1400 });
+  },
+
+  // Soft dreamy bubble chime + gentle sleepy purr
+  dream_purr: (c, out, t) => {
+    voice(c, out, t, { dur: 0.1, peak: 0.13, freqs: [640, 980], wave: 'sine', attack: 0.006 });
+    voice(c, out, t + 0.08, { dur: 0.26, peak: 0.08, freqs: [1319, 1568], wave: 'sine', attack: 0.01 });
+    purr(c, out, t + 0.12, 1.7, 0.72);
+  },
 };
 
 /** How long a sound must wait before it can be triggered again (ms). */
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { purr: 2000, purr_soft: 1500, water: 1500 };
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = {
+  purr: 2000,
+  purr_soft: 1500,
+  dream_purr: 1200,
+  water: 1500,
+};
 
 export function playSound(name: SoundName): void {
   const c = getCtx();
@@ -440,6 +461,8 @@ export function soundForAction(actionId: string): SoundName | null {
       return 'scoop';
     case 'balcony_watch':
       return 'ekekek';
+    case 'nap_dream':
+      return 'dream_purr';
     case 'feather_wand':
     case 'laser_pointer':
     case 'tail_chase':
