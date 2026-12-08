@@ -462,7 +462,7 @@ All updates to **Oli** are listed here.
 
 ## `v0.16.1` — 2026-11-01
 ### Pixel-Perfect Cozy Nestling & Depth Layering 🛋️📦✨
-- **True Physical Nestling:** Integrated Oli directly into the living room scene vector layers so he nestles naturally inside his Bedsure bolster bed and Amazon delivery box without awkward floating overlays.
+- **True Physical Nestling:** Integrated Oli directly into the living room scene vector layers so he nestles naturally inside his bolster bed and Amazon delivery box without awkward floating overlays.
 - **Pixel-Perfect Proportions & Scale:** Adjusted Oli’s size and placement to match each spot’s real-world dimensions — perched neatly on the sunny windowsill ledge, tucked inside the delivery box with head peeking over, and curled up in his sofa bolster bed.
 - **Adaptive Thought Bubbles:** Cravings and pet reaction bubbles now dynamically point directly to the top of Oli’s head on all phone screen sizes and aspect ratios.
 - **Touch Anywhere:** Tap Oli directly or any part of his bed, box, windowsill, or rug to pet him and hear his sweet cozy purrs.
@@ -473,12 +473,12 @@ All updates to **Oli** are listed here.
 ### Where is Oli? Room Roaming & Cozy Spots! 🛋️📦✨
 - **Room Roaming & Cozy Spots:** Oli is no longer pinned to the center of the rug! He now roams naturally between **4 authentic cozy lounging spots** around Nico & Athina’s living room:
   - **Fluffy Shag Rug:** The grand center stage for meals, licking Churus, and active minigames.
-  - **Bedsure Sofa Bolster Bed:** Curled up in his tan suede bolster bed on the sofa chaise — his favorite spot for cozy naps!
+  - **Sofa Bolster Bed:** Curled up in his tan suede bolster bed on the sofa chaise — his favorite spot for cozy naps!
   - **Amazon Delivery Cardboard Box:** Corrugated kraft cardboard box on the floor with shipping label and *"FRAGILE: OLI"* stamp. If it fits, Oli sits!
   - **Sunny Windowsill:** Perched high on the windowsill enjoying the sky, clouds, and flying birds ("Cat TV").
 - **Tap-to-Beckon & Quick Spot Bar:** Tap any empty spot in the living room (or use the sleek quick spot switcher) to beckon Oli over with fluid spring hops.
 - **Unique Cozy Purrs & Interactions:** Petting Oli in his different lounging spots reveals unique thoughts — sleepy purrs and biscuit-making in his bed, playful box swats and fortress pride in his box, and bird chirping on the windowsill.
-- **Natural Routines:** Tucking Oli in for a nap automatically places him in his Bedsure sofa bed. Preparing a meal, treat, or play minigame brings him to the center rug.
+- **Natural Routines:** Tucking Oli in for a nap automatically places him in his sofa bolster bed. Preparing a meal, treat, or play minigame brings him to the center rug.
 - **Litter Box & Water Separation:** Shifted the corner enclosed litter box fully onto the screen (100% visible on all mobile aspect ratios) and moved the LED water fountain to the opposite side of the living room so fresh water is never placed near a litter box.
 - **Coffee Table Polish:** Removed the cork coaster from the modern white coffee table.
 
@@ -611,7 +611,7 @@ All updates to **Oli** are listed here.
 ## `v0.7.0` — 2026-10-31
 ### Real-Life Oli & Your Actual Living Room! 📸🐾
 - Redesigned virtual **Oli** from your 16 real photos: added the small V-notch on his left ear tip, prominent dark stippled tattoo in his right ear, nose lentigo freckles, signature central dark lower-lip spot, ginger chest "necklace" stripes, asymmetrical white front socks with pink toe pads, fang yawn, and white-tipped ringed tail.
-- Recreated your actual **Living Room**: cream floor tiles, fluffy white high-pile shag rug, dark charcoal woven L-sofa with terracotta, sage-olive & geometric triangle pillows, Oli's tan suede *Bedsure* bolster bed, white coffee table with cork coaster & kiwis, white cube bookcase with rattan basket & trailing plants, window with slatted roller blind & ribbed radiator, wooden tripod floor lamp, and white blue-LED water fountain.
+- Recreated your actual **Living Room**: cream floor tiles, fluffy white high-pile shag rug, dark charcoal woven L-sofa with terracotta, sage-olive & geometric triangle pillows, Oli's tan suede bolster bed, white coffee table with cork coaster & kiwis, white cube bookcase with rattan basket & trailing plants, window with slatted roller blind & ribbed radiator, wooden tripod floor lamp, and white blue-LED water fountain.
 
 ---
 

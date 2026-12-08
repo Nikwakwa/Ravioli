@@ -81,7 +81,7 @@ Replace passive Play buttons with quick 10-second interactive minigames:
 
 - **Dynamic Room Roaming:** Oli dynamically lounges in 4 authentic spots around Nico & Athina's living room:
   - Center shag rug (for meals and minigames)
-  - Tan Bedsure bolster cat bed on the sofa chaise (for naps and sleep mode)
+  - Tan bolster cat bed on the sofa chaise (for naps and sleep mode)
   - Corrugated cardboard delivery box on the floor ("If it fits, I sits!")
   - Sunny windowsill looking at the sky & clouds ("Cat TV")
 - **Interactive Beckoning & Quick Switcher:** Tap any empty spot in the living room or use the spot bar above the dock to call Oli over with spring hop animations.

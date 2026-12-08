@@ -1000,7 +1000,7 @@ export function useCatGame(
     [scene, live, setSpot],
   );
 
-  // Keep Oli in his Bedsure bolster bed on the sofa while sleeping
+  // Keep Oli in his bolster bed on the sofa while sleeping
   useEffect(() => {
     if (live?.isSleeping && spot !== 'sofa_bed') {
       setSpotState('sofa_bed');

@@ -12,7 +12,7 @@ import type { SurpriseMoment } from '../../utils/surpriseMoments';
  * - White-framed window with folded white Roman blind, neighboring building view, windowsill plant, small white lamp & white ribbed radiator below
  * - Square tropical botanical print (monstera leaves & red flowers) in a light-wood frame
  * - Cream plush cat tree / scratching post with sisal posts, cube condo & top bolster perch behind the sofa corner
- * - Dark charcoal woven L-shaped sofa with 5 throw pillows (terracotta, sage, geometric triangles, sage, terracotta) + tan "Bedsure" bolster cat bed
+ * - Dark charcoal woven L-shaped sofa with 5 throw pillows (terracotta, sage, geometric triangles, sage, terracotta) + tan bolster cat bed
  * - Modern white coffee table with split-top seam
  * - Fluffy cream high-pile shag rug with Moroccan grey diamond trellis pattern where Oli sits
  * - White cuboid pet water fountain with glowing blue LED status light (placed right of the rug)
@@ -680,7 +680,7 @@ export function LivingRoom({
         {/* Left armrest */}
         <rect x="190" y="254" width="16" height="58" rx="7" fill="#3b414c" />
 
-        {/* Oli's tan suede "Bedsure Comfy Pet" bolster bed firmly resting on the sofa chaise (Spot: 'sofa_bed') */}
+        {/* Oli's tan suede bolster bed firmly resting on the sofa chaise (Spot: 'sofa_bed') */}
         <g
           transform="translate(262 278)"
           onClick={() => (activeSpot === 'sofa_bed' ? onPetCat?.() : onSelectSpot?.('sofa_bed'))}
@@ -696,7 +696,7 @@ export function LivingRoom({
           style={{ pointerEvents: 'auto', cursor: 'pointer', outline: 'none' }}
           role="button"
           aria-current={activeSpot === 'sofa_bed' ? 'true' : undefined}
-          aria-label={activeSpot === 'sofa_bed' ? 'Pet Oli curled up in his Bedsure bolster bed' : 'Oli’s tan bolster bed on the sofa (cozy spot)'}
+          aria-label={activeSpot === 'sofa_bed' ? 'Pet Oli curled up in his bolster bed' : 'Oli’s tan bolster bed on the sofa (cozy spot)'}
         >
           {/* Generous touch target */}
           <rect x="-6" y="-36" width="76" height="74" fill="transparent" style={{ pointerEvents: 'all' }} />
@@ -738,7 +738,7 @@ export function LivingRoom({
             stroke="#9c7b5b"
             strokeWidth="1"
           />
-          {/* Little brown leather Bedsure patch on front left */}
+          {/* Little brown leather patch on front left */}
           <rect x="8" y="23" width="12" height="9" rx="2" fill="#5e3a22" />
           <circle cx="14" cy="27.5" r="2.2" fill="none" stroke="#b89776" strokeWidth="0.7" />
         </g>

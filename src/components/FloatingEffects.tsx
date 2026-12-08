@@ -30,7 +30,7 @@ const PET_LINES: Record<Mood, string[]> = {
 const SPOT_PET_LINES: Record<CatSpot, string[]> = {
   rug: ['Purrrr… 🧡', 'Little nose boop! 🐾', 'Soft ginger floof~ ✨', 'Right under the chin~ 😺'],
   sofa_bed: [
-    'Zzz… curled up in my Bedsure bed… 🛋️🧡',
+    'Zzz… curled up in my cozy bolster bed… 🛋️🧡',
     'Baking biscuits on the sofa cushion~ 🐾',
     'Soft sleepy purrs in the bolster bed… 🌙',
     'Warm & cozy ginger cinnamon roll~ ✨',
