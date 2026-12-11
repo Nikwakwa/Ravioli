@@ -6,9 +6,9 @@ import { HeadAccessories, RAINCOAT, SUIT, useOutfit } from './CatAccessories';
 
 /**
  * Oli — hand-drawn SVG ginger cat.
- * Warm amber eyes, white muzzle & bib, tabby stripes, tiny dark chin freckles, a
- * subtle ear tattoo inside both ears and a ringed tail with a white tip (as in
- * Oli's real photos). Adapts proportions and details across his 4 life stages
+ * Warm amber eyes, white muzzle & bib, tabby stripes, tiny dark chin freckles,
+ * and a ringed tail with a white tip (as in Oli's real photos). Adapts
+ * proportions and details across his 4 life stages
  * (Newborn → Kitten → Teen → Adult forever) while keeping Adult Oli identical.
  */
 
@@ -24,7 +24,6 @@ const C = {
   pupil: '#22130a',
   irisEdge: '#b06d00',
   freckle: '#5a321d',
-  tattoo: '#34456b',
 };
 
 interface StageVisuals {
@@ -34,7 +33,6 @@ interface StageVisuals {
   earScale: number;
   eyeScale: number;
   stripeOpacity: number;
-  showTattoo: boolean;
   showFreckles: boolean;
   babyTail: boolean;
   irisStops: [string, string, string];
@@ -52,7 +50,6 @@ const STAGE_VISUALS: Record<LifeStage, StageVisuals> = {
     earScale: 0.72,
     eyeScale: 1.05,
     stripeOpacity: 0.42,
-    showTattoo: false,
     showFreckles: false,
     babyTail: true,
     irisStops: ['#ffe27a', '#f5b325', '#d98c0c'],
@@ -68,7 +65,6 @@ const STAGE_VISUALS: Record<LifeStage, StageVisuals> = {
     earScale: 0.88,
     eyeScale: 1.14,
     stripeOpacity: 0.76,
-    showTattoo: false,
     showFreckles: false,
     babyTail: false,
     irisStops: ['#ffe27a', '#f5b325', '#d98c0c'],
@@ -84,7 +80,6 @@ const STAGE_VISUALS: Record<LifeStage, StageVisuals> = {
     earScale: 1.05,
     eyeScale: 1.02,
     stripeOpacity: 1,
-    showTattoo: false,
     showFreckles: true,
     babyTail: false,
     irisStops: ['#ffe27a', '#f5b325', '#d98c0c'],
@@ -100,7 +95,6 @@ const STAGE_VISUALS: Record<LifeStage, StageVisuals> = {
     earScale: 1,
     eyeScale: 1,
     stripeOpacity: 1,
-    showTattoo: true,
     showFreckles: true,
     babyTail: false,
     irisStops: ['#ffe27a', '#f5b325', '#d98c0c'],
@@ -548,7 +542,7 @@ function Head({
 
   return (
     <g>
-      {/* Ears (with tiny ID tattoos inside once Adult Oli) */}
+      {/* Ears */}
       <g transform={leftEarTransform}>
         <motion.g
           style={{ originX: 0.7, originY: 1 }}
@@ -558,20 +552,6 @@ function Head({
           <path d="M50 66 L45 19 Q45 12 52 15 L90 40 Z" fill={vis.coatColor} />
           <path d="M56 58 L53 25 L82 42 Z" fill={C.innerEar} />
           <path d="M55 50 l6 -4 M56 42 l5 -1" stroke={C.cream} strokeWidth={1.4} strokeLinecap="round" opacity={0.9} />
-          {vis.showTattoo && (
-            <text
-              x={63}
-              y={46}
-              fontSize={4.6}
-              fontFamily="ui-monospace, monospace"
-              fontWeight={700}
-              fill={C.tattoo}
-              opacity={0.55}
-              transform="rotate(28 63 46)"
-            >
-              OL1
-            </text>
-          )}
         </motion.g>
       </g>
       <g transform={rightEarTransform}>
@@ -583,20 +563,6 @@ function Head({
           <path d="M150 66 L155 19 Q155 12 148 15 L110 40 Z" fill={vis.coatColor} />
           <path d="M144 58 L147 25 L118 42 Z" fill={C.innerEar} />
           <path d="M145 50 l-6 -4 M144 42 l-5 -1" stroke={C.cream} strokeWidth={1.4} strokeLinecap="round" opacity={0.9} />
-          {vis.showTattoo && (
-            <text
-              x={128}
-              y={50}
-              fontSize={4.6}
-              fontFamily="ui-monospace, monospace"
-              fontWeight={700}
-              fill={C.tattoo}
-              opacity={0.55}
-              transform="rotate(-28 133 46)"
-            >
-              2FX
-            </text>
-          )}
         </motion.g>
       </g>
 

@@ -80,7 +80,7 @@ export const STAGE_META: Record<LifeStage, StageMeta> = {
     durationDays: null,
     tagline: 'All grown up — and stays Adult Oli forever. He’ll never grow old!',
     unlockHighlights: [
-      'Full grown ginger coat & real-Oli ear tattoos',
+      'Full grown ginger coat',
       'Cat Trivia minigame unlocked',
       'Final stage forever — Oli never ages past Adult!',
     ],

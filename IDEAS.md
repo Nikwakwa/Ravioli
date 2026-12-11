@@ -78,7 +78,7 @@ When an idea gets picked up, move it into [ROADMAP.md](ROADMAP.md) as a new phas
 
 - **Growing Up: From Baby Oli to Adult Oli (Shipped in v1.2.0):**
   - 4 life stages: Newborn kitten (3d) → Kitten (6d) → Teen cat (9d) → Adult Oli forever (never dies of old age).
-  - Visual evolution in size, eyes, ears, stripes, tail, and ear tattoos, plus warm Kitten Milk bottle feedings and gradual unlocks.
+  - Visual evolution in size, eyes, ears, stripes, and tail, plus warm Kitten Milk bottle feedings and gradual unlocks.
   - Visible growth progress bar, confetti celebration pop-ups at each stage, and automatic Adult preservation for existing saves.
 
 - **Live Notifications Even When Closed (Web Push):**

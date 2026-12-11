@@ -786,7 +786,7 @@ export const CHANGELOG: ReleaseEntry[] = [
     date: '2026-10-30',
     title: 'Hello Oli! 🐱',
     changes: [
-      'Meet Oli — complete with ginger coat, golden eyes, and ear tattoos.',
+      'Meet Oli — complete with ginger coat and golden eyes.',
       'Feed, brush, cuddle, and care for Oli together.',
     ],
   },
