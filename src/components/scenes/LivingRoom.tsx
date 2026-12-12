@@ -864,7 +864,7 @@ export function LivingRoom({
         aria-label={onTapLitterBox ? (litterBoxDirty ? 'Scoop Oli’s litter box' : 'Oli’s litter box') : undefined}
       >
         {/* Generous touch target for tapping to scoop */}
-        <rect x="4" y="292" width="70" height="84" fill="transparent" style={{ pointerEvents: 'all' }} />
+        <rect x="6" y="294" width="66" height="78" fill="transparent" style={{ pointerEvents: 'all' }} />
 
         {/* Soft floor shadow */}
         <ellipse cx="40" cy="372" rx="32" ry="6" fill="rgba(40,32,24,0.22)" />
@@ -1077,7 +1077,7 @@ export function LivingRoom({
         }
       >
         {/* Generous touch target */}
-        <rect x="130" y="295" width="76" height="95" fill="transparent" style={{ pointerEvents: 'all' }} />
+        <rect x="134" y="304" width="64" height="78" fill="transparent" style={{ pointerEvents: 'all' }} />
         {/* Soft floor shadow */}
         <ellipse cx="166" cy="382" rx="28" ry="6" fill="rgba(40,30,20,0.18)" />
 
@@ -1251,78 +1251,80 @@ export function LivingRoom({
               : 'Fluffy living room rug (cozy spot)'
         }
       >
-        {/* Generous touch target */}
-        <rect x="70" y="365" width="260" height="85" fill="transparent" style={{ pointerEvents: 'all' }} />
-        {/* Soft drop shadow under thick shag pile */}
-        <path
-          d="M52 372 L348 372 L368 442 L32 442 Z"
-          fill="rgba(60,48,35,0.16)"
-        />
-        {/* Main perspective shag rug silhouette */}
-        <path
-          d="M54 369 Q200 366 346 369 L364 438 Q200 442 36 438 Z"
-          fill="url(#lr-shag)"
-          stroke={
-            rugStyle === 'rug_terracotta'
-              ? isNight
-                ? '#7c3f30'
-                : '#b54d33'
-              : rugStyle === 'rug_sage'
-                ? isNight
-                  ? '#4f624f'
-                  : '#6f8b69'
-                : isNight
-                  ? '#aca6bd'
-                  : '#dfd7c5'
-          }
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        {/* Rug woven pattern: Sage Plaid check OR Moroccan diamond trellis */}
-        {rugStyle === 'rug_sage' ? (
-          <g
-            data-testid="living-room-rug-sage"
-            stroke={isNight ? '#cad8c7' : '#f3f7ee'}
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            fill="none"
-            opacity="0.6"
-          >
-            <line x1="48" y1="388" x2="352" y2="388" />
-            <line x1="43" y1="406" x2="357" y2="406" />
-            <line x1="39" y1="424" x2="361" y2="424" />
-            <line x1="106" y1="369" x2="90" y2="439" />
-            <line x1="154" y1="368" x2="146" y2="440" />
-            <line x1="200" y1="368" x2="200" y2="440" />
-            <line x1="246" y1="368" x2="254" y2="440" />
-            <line x1="294" y1="369" x2="310" y2="439" />
-          </g>
-        ) : (
-          <g
-            data-testid={rugStyle === 'rug_terracotta' ? 'living-room-rug-terracotta' : undefined}
+        {/* Center-rug cozy spot touch target (keeps outer rug edges non-tapable for messes & fountain) */}
+        <rect x="170" y="356" width="60" height="49" fill="transparent" style={{ pointerEvents: 'all' }} />
+        <g pointerEvents="none" style={{ pointerEvents: 'none' }}>
+          {/* Soft drop shadow under thick shag pile */}
+          <path
+            d="M52 372 L348 372 L368 442 L32 442 Z"
+            fill="rgba(60,48,35,0.16)"
+          />
+          {/* Main perspective shag rug silhouette */}
+          <path
+            d="M54 369 Q200 366 346 369 L364 438 Q200 442 36 438 Z"
+            fill="url(#lr-shag)"
             stroke={
               rugStyle === 'rug_terracotta'
                 ? isNight
-                  ? '#e6c5b5'
-                  : '#fbe5d2'
-                : isNight
-                  ? '#9892ab'
-                  : '#c6bca8'
+                  ? '#7c3f30'
+                  : '#b54d33'
+                : rugStyle === 'rug_sage'
+                  ? isNight
+                    ? '#4f624f'
+                    : '#6f8b69'
+                  : isNight
+                    ? '#aca6bd'
+                    : '#dfd7c5'
             }
-            strokeWidth="2.8"
-            strokeLinecap="round"
+            strokeWidth="2.2"
             strokeLinejoin="round"
-            fill="none"
-            opacity="0.72"
-          >
-            {/* Left diamond */}
-            <polygon points="122,371 174,403 118,437 64,403" />
-            {/* Center diamond */}
-            <polygon points="200,370 256,403 200,438 144,403" />
-            {/* Right diamond */}
-            <polygon points="278,371 336,403 282,437 226,403" />
-          </g>
-        )}
+          />
+          {/* Rug woven pattern: Sage Plaid check OR Moroccan diamond trellis */}
+          {rugStyle === 'rug_sage' ? (
+            <g
+              data-testid="living-room-rug-sage"
+              stroke={isNight ? '#cad8c7' : '#f3f7ee'}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              fill="none"
+              opacity="0.6"
+            >
+              <line x1="48" y1="388" x2="352" y2="388" />
+              <line x1="43" y1="406" x2="357" y2="406" />
+              <line x1="39" y1="424" x2="361" y2="424" />
+              <line x1="106" y1="369" x2="90" y2="439" />
+              <line x1="154" y1="368" x2="146" y2="440" />
+              <line x1="200" y1="368" x2="200" y2="440" />
+              <line x1="246" y1="368" x2="254" y2="440" />
+              <line x1="294" y1="369" x2="310" y2="439" />
+            </g>
+          ) : (
+            <g
+              data-testid={rugStyle === 'rug_terracotta' ? 'living-room-rug-terracotta' : undefined}
+              stroke={
+                rugStyle === 'rug_terracotta'
+                  ? isNight
+                    ? '#e6c5b5'
+                    : '#fbe5d2'
+                  : isNight
+                    ? '#9892ab'
+                    : '#c6bca8'
+              }
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              opacity="0.72"
+            >
+              {/* Left diamond */}
+              <polygon points="122,371 174,403 118,437 64,403" />
+              {/* Center diamond */}
+              <polygon points="200,370 256,403 200,438 144,403" />
+              {/* Right diamond */}
+              <polygon points="278,371 336,403 282,437 226,403" />
+            </g>
+          )}
+        </g>
 
         {/* Surprise Cat Moment: Spontaneous Zoomies speed lines, dust puffs & chirps */}
         {activeSpot === 'rug' && isZoomies && (

@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 import { STAT_META, type ParticleKind } from '../data/actions';
 import type { GameEvent } from '../hooks/useCatGame';
-import { STAT_KEYS, type CatSpot, type LifeStage, type Mood, type PetZone, type StatKey } from '../types';
+import { STAT_KEYS, type CatSpot, type LifeStage, type Mood, type PetZone } from '../types';
 import { pickDailyMoodThought, type DailyMoodId } from '../utils/dailyMood';
 import { pickPetZoneLine } from '../utils/petZones';
 import { STAT_ICONS } from './statIcons';
@@ -106,12 +107,47 @@ export function FloatingEffects({
   lifeStage?: LifeStage;
   petZone?: PetZone;
 }) {
-  const deltas: { key: StatKey; delta: number }[] = event
-    ? STAT_KEYS.flatMap((k) => {
-        const d = event.effect[k];
+  const [recentBursts, setRecentBursts] = useState<GameEvent[]>([]);
+  const burstTimersRef = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    const timers = burstTimersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!event) return;
+    const key = event.key;
+    setRecentBursts((prev) => {
+      if (prev.some((b) => b.key === key)) return prev;
+      return [...prev.slice(-3), event];
+    });
+    if (!burstTimersRef.current.has(key)) {
+      const timerId = window.setTimeout(() => {
+        burstTimersRef.current.delete(key);
+        setRecentBursts((prev) => prev.filter((b) => b.key !== key));
+      }, 2200);
+      burstTimersRef.current.set(key, timerId);
+    }
+  }, [event]);
+
+  const activeBursts: GameEvent[] =
+    event && !recentBursts.some((b) => b.key === event.key)
+      ? [...recentBursts.slice(-3), event]
+      : recentBursts;
+
+  const statBursts = activeBursts
+    .map((ev) => ({
+      key: ev.key,
+      deltas: STAT_KEYS.flatMap((k) => {
+        const d = ev.effect[k];
         return d ? [{ key: k, delta: d }] : [];
-      })
-    : [];
+      }),
+    }))
+    .filter((b) => b.deltas.length > 0);
 
   const petLines =
     lifeStage === 'newborn' && mood !== 'sleeping' && mood !== 'deceased'
@@ -221,21 +257,23 @@ export function FloatingEffects({
         ) : null}
       </AnimatePresence>
 
-      {/* Floating stat bubbles */}
-      <AnimatePresence>
-        {event && deltas.length > 0 && (
+      {/* Floating stat bubbles (concurrent bursts stay visible on fast back-to-back taps) */}
+      {statBursts.map((burst, burstIdx) => {
+        const newerCount = statBursts.length - 1 - burstIdx;
+        const liftPx = newerCount * 28;
+        return (
           <div
-            key={`bubbles-${event.key}`}
+            key={`bubbles-${burst.key}`}
             style={
               targetPos
-                ? { left: `${statX}px`, top: `${targetPos.y - 12}px` }
-                : { left: pos.left, bottom: pos.bottom }
+                ? { left: `${statX}px`, top: `${targetPos.y - 12 - liftPx}px` }
+                : { left: pos.left, bottom: `calc(${pos.bottom} + ${liftPx}px)` }
             }
-            className={`absolute z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 ${
+            className={`absolute z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 transition-[top,bottom] duration-200 ${
               targetPos ? '-translate-y-full' : ''
             }`}
           >
-            {deltas.map(({ key, delta }, i) => {
+            {burst.deltas.map(({ key, delta }, i) => {
               const meta = STAT_META[key];
               const Icon = STAT_ICONS[key];
               const positive = delta > 0;
@@ -256,19 +294,19 @@ export function FloatingEffects({
               );
             })}
           </div>
-        )}
-      </AnimatePresence>
+        );
+      })}
 
       {/* Particle bursts */}
-      <AnimatePresence>
-        {event && (
-          <div key={`particles-${event.key}`} className="absolute inset-0">
-            {event.particles.map((kind) => (
+      {activeBursts.map((burst) =>
+        burst.particles.length > 0 ? (
+          <div key={`particles-${burst.key}`} className="absolute inset-0">
+            {burst.particles.map((kind) => (
               <ParticleBurst key={kind} kind={kind} targetPos={targetPos} />
             ))}
           </div>
-        )}
-      </AnimatePresence>
+        ) : null,
+      )}
     </div>
   );
 }

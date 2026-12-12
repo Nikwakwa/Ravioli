@@ -103,8 +103,8 @@ export const SPOT_HEAD_SVG: Record<CatSpot, { x: number; y: number }> = {
   balcony_floor: { x: 136, y: 380 },
 };
 
-/** Lowest point (in scene units) where Oli can lie in each scene: his paws on the rug / the belly-up roll. */
-const SCENE_FLOOR_FOCUS_Y = { living_room: 418, balcony: 458 } as const;
+/** Lowest point (in scene units) of the foreground rug/fountain or Oli's balcony belly-up roll. */
+const SCENE_FLOOR_FOCUS_Y = { living_room: 444, balcony: 458 } as const;
 
 export function App() {
   const [playerName, setPlayerName] = useState<string>(() => loadPlayer());
@@ -1139,7 +1139,15 @@ export function App() {
             bonusMoodActive={doesDreamMatchMood(dailyMood.id)}
             isNight={isNight}
           />
-          {scene === 'living_room' && <RoomMesses messes={messes} onClean={cleanMess} />}
+          {scene === 'living_room' && (
+            <RoomMesses
+              messes={messes}
+              onClean={cleanMess}
+              containerSize={containerSize}
+              sceneShift={sceneShift}
+              stageTop={stageTop}
+            />
+          )}
 
           {/* Daily Quests & Care Streak button */}
           {(() => {

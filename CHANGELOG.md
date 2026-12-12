@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.1` — 2026-12-12
+### Snappier Taps & Clearer Fountain 💧
+- Furballs and messes now only appear on clear floor spots, never in front of the water fountain or other tapable items.
+- Removed the wait between taps so you can scoop, refill water, and care for Oli back-to-back right away.
+
+---
+
 ## `v1.8.0` — 2026-12-07
 ### Daily Moods & Nap Dreams 💭😴
 - Oli now wakes up with a fresh Daily Mood (like Extra Cuddly, Snack Hunter, or Sleepy Loaf) — match what he’s into for +4 bonus Joy.

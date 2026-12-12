@@ -2,28 +2,54 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { RoomMess } from '../types';
 
 /**
- * Screen-safe rug positions inside the Center Stage (directly above ActionDock,
- * flanking Oli on the rug at z-20 so they can never be hidden behind CatAvatar,
- * ActionDock, or clipped by SVG aspect-ratio slicing).
+ * Fixed SVG floor/rug coordinates (in LivingRoom's 400×600 viewBox) where NOTHING is tapable:
+ * - Slot 0 (124, 404): Left diamond of the shag rug — below the litter box & delivery box, left of Oli.
+ * - Slot 1 (196, 426): Front edge of the shag rug — below Oli's paws, above the room switcher pill.
+ * - Slot 2 (258, 360): Open floor/rug corner in front of the sofa — well above the water fountain & right of Oli.
  */
-const SLOT_STYLES: Record<0 | 1 | 2, { left?: string; right?: string; bottom: string }> = {
-  0: { right: '15%', bottom: '54px' },
-  1: { left: '16%', bottom: '54px' },
-  2: { right: '26%', bottom: '92px' },
+export const MESS_SLOT_SVG: Record<0 | 1 | 2, { x: number; y: number }> = {
+  0: { x: 124, y: 404 },
+  1: { x: 196, y: 426 },
+  2: { x: 258, y: 360 },
 };
+
+/** Accessible touch button size (px) centered on each projected SVG mess slot. */
+export const MESS_BUTTON_SIZE_PX = 44;
+
+export function projectMessSlotToStage(
+  slot: 0 | 1 | 2,
+  containerSize: { width: number; height: number },
+  sceneShift: number,
+  stageTop: number,
+): { x: number; y: number } {
+  const pt = MESS_SLOT_SVG[slot] ?? MESS_SLOT_SVG[0];
+  const scale = Math.max(containerSize.width / 400, containerSize.height / 600);
+  const offsetX = (containerSize.width - 400 * scale) / 2;
+  const offsetY = (containerSize.height - 600 * scale) / 2;
+  return {
+    x: pt.x * scale + offsetX,
+    y: pt.y * scale + offsetY - sceneShift - stageTop,
+  };
+}
 
 export function RoomMesses({
   messes,
   onClean,
+  containerSize = { width: 400, height: 600 },
+  sceneShift = 0,
+  stageTop = 0,
 }: {
   messes: RoomMess[];
   onClean: (id: string) => void;
+  containerSize?: { width: number; height: number };
+  sceneShift?: number;
+  stageTop?: number;
 }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-visible">
       <AnimatePresence>
         {messes.map((mess) => {
-          const pos = SLOT_STYLES[mess.slot] ?? SLOT_STYLES[0];
+          const pos = projectMessSlotToStage(mess.slot, containerSize, sceneShift, stageTop);
           const isFurClump = mess.kind === 'fur_clump';
           return (
             <motion.button
@@ -35,12 +61,17 @@ export function RoomMesses({
               whileTap={{ scale: 0.88 }}
               transition={{ type: 'spring', stiffness: 340, damping: 20 }}
               onClick={() => onClean(mess.id)}
-              style={pos}
+              style={{
+                left: `${pos.x}px`,
+                top: `${pos.y}px`,
+                width: `${MESS_BUTTON_SIZE_PX}px`,
+                height: `${MESS_BUTTON_SIZE_PX}px`,
+              }}
               aria-label={isFurClump ? 'Sweep up fluffy ginger fur clump' : 'Clean up cat throw-up'}
               title="Tap to clean up!"
-              className="pointer-events-auto absolute flex h-16 w-16 cursor-pointer flex-col items-center justify-center"
+              className="pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center justify-center"
             >
-              <svg viewBox="-26 -32 52 48" className="h-full w-full overflow-visible drop-shadow-sm">
+              <svg viewBox="-26 -32 52 48" className="h-14 w-14 shrink-0 overflow-visible drop-shadow-sm pointer-events-none">
                 {/* Pulsing attention ring on the rug */}
                 <motion.ellipse
                   cx="0"

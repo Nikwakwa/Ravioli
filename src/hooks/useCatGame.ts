@@ -157,6 +157,59 @@ const TICK_MS = 30_000;
 const REMOTE_EVENT_MAX_AGE_MS = 90_000;
 const MS_PER_HOUR = 3_600_000;
 
+/** Quietly absorb extra mad-tap follow-through clicks right after an item just became full or clean. */
+export const MAD_TAP_ABSORB_MS = 800;
+/** Tiny ghost-touch guard so a single sloppy tap never double-spends a scarce Churu or toggles sleep twice. */
+export const TREAT_BOUNCE_MS = 220;
+export const SLEEP_BOUNCE_MS = 300;
+
+export function shouldAbsorbFollowThroughTap(
+  lastSuccessAt: number | undefined,
+  nowMs: number,
+  windowMs = MAD_TAP_ABSORB_MS,
+): boolean {
+  return lastSuccessAt !== undefined && nowMs - lastSuccessAt >= 0 && nowMs - lastSuccessAt < windowMs;
+}
+
+export interface SerialCommitRunner {
+  readonly hasPending: () => boolean;
+  enqueue: <T>(
+    task: () => Promise<T>,
+    onSettled: (
+      res: { ok: true; value: T } | { ok: false; error: unknown },
+      isLastInQueue: boolean,
+    ) => Promise<void> | void,
+  ) => Promise<void>;
+}
+
+/**
+ * Serializes async storage commits in order while allowing instant optimistic UI updates on rapid taps.
+ * Only the final commit in a burst reconciles React base state so intermediate responses never flicker meters backward.
+ */
+export function createSerialCommitRunner(): SerialCommitRunner {
+  let pending = 0;
+  let chain: Promise<void> = Promise.resolve();
+  return {
+    hasPending: () => pending > 0,
+    enqueue: (task, onSettled) => {
+      pending += 1;
+      const run = async () => {
+        try {
+          const value = await task();
+          await onSettled({ ok: true, value }, pending === 1);
+        } catch (error) {
+          await onSettled({ ok: false, error }, pending === 1);
+        } finally {
+          pending = Math.max(0, pending - 1);
+        }
+      };
+      const next = chain.then(run, run);
+      chain = next;
+      return next;
+    },
+  };
+}
+
 const LS_TREATS = 'ravioli:v1:recent_treats';
 const LS_TUMMY_ACHE = 'ravioli:v1:tummy_ache_until';
 const LS_MESSES = 'ravioli:v1:room_messes';
@@ -575,6 +628,8 @@ export function useCatGame(
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState(false);
   const [base, setBase] = useState<CatState | null>(null);
+  const baseRef = useRef<CatState | null>(null);
+  baseRef.current = base;
   const [log, setLog] = useState<ActivityEntry[]>([]);
   const [mode, setMode] = useState<SyncMode>('local');
   const [status, setStatus] = useState<SyncStatus>('connecting');
@@ -585,21 +640,30 @@ export function useCatGame(
   // someone tapped Oli — so a due mess never seems to be caused by petting him.
   const [messClock, setMessClock] = useState(() => Date.now());
   const [event, setEvent] = useState<GameEvent | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Kept for API compatibility, always false so taps never lock out other actions.
+  const busy = false;
   const [tummyAcheUntil, setTummyAcheUntil] = useState<number>(() => loadTummyAcheUntil());
+  const tummyAcheUntilRef = useRef<number>(tummyAcheUntil);
+  tummyAcheUntilRef.current = tummyAcheUntil;
   const [messes, setMesses] = useState<RoomMess[]>(() => loadMesses());
   const messesRef = useRef<RoomMess[]>(messes);
   messesRef.current = messes;
   const [litterBoxDirty, setLitterBoxDirty] = useState<boolean>(() => loadLitterBoxDirty());
+  const litterBoxDirtyRef = useRef<boolean>(litterBoxDirty);
+  litterBoxDirtyRef.current = litterBoxDirty;
   const [churuStash, setChuruStash] = useState<number>(() => loadChuruStash());
   const churuStashRef = useRef<number>(churuStash);
   churuStashRef.current = churuStash;
   const [churuProgress, setChuruProgress] = useState<ChuruProgress>(() => loadChuruProgress());
   const [whim, setWhim] = useState<CatWhim | null>(() => loadActiveWhim());
+  const whimRef = useRef<CatWhim | null>(whim);
+  whimRef.current = whim;
   const [activeMinigame, setActiveMinigame] = useState<CareAction | null>(null);
   const [spot, setSpotState] = useState<CatSpot>(() => loadCatSpot());
-  const busyTimer = useRef<number | undefined>(undefined);
   const delayedTimersRef = useRef<number[]>([]);
+  const commitRunnerRef = useRef<SerialCommitRunner | null>(null);
+  commitRunnerRef.current ??= createSerialCommitRunner();
+  const lastActionSuccessAtRef = useRef<Record<string, number>>({});
   const lastPetRef = useRef<number>(0);
   const lastVisitorRewardRef = useRef<number>(0);
   const lastDreamRewardRef = useRef<number>(0);
@@ -614,7 +678,6 @@ export function useCatGame(
 
   useEffect(() => {
     return () => {
-      window.clearTimeout(busyTimer.current);
       delayedTimersRef.current.forEach((t) => window.clearTimeout(t));
       delayedTimersRef.current = [];
     };
@@ -623,6 +686,7 @@ export function useCatGame(
   const tummyAche = tummyAcheUntil > now;
 
   const dirtyLitterBox = useCallback((announce?: string) => {
+    litterBoxDirtyRef.current = true;
     setLitterBoxDirty(true);
     saveLitterBoxDirty(true);
     saveLastLitterAt(Date.now());
@@ -738,12 +802,14 @@ export function useCatGame(
   }, [updateChuruStash]);
 
   const clearWhim = useCallback(() => {
+    whimRef.current = null;
     setWhim(null);
     saveActiveWhim(null);
     saveLastWhimAt(Date.now());
   }, []);
 
   const clearTummyAche = useCallback(() => {
+    tummyAcheUntilRef.current = 0;
     setTummyAcheUntil(0);
     saveTummyAcheUntil(0);
     saveRecentTreats([]);
@@ -773,9 +839,14 @@ export function useCatGame(
     return true;
   }, []);
 
-  /** Accept a state only if it is not older than what we already have. */
+  /** Accept a state only if it is not older than what we already have and no local commit is mid-flight. */
   const acceptState = useCallback((incoming: CatState) => {
-    setBase((prev) => (!prev || incoming.version >= prev.version ? incoming : prev));
+    if (commitRunnerRef.current?.hasPending()) return;
+    setBase((prev) => {
+      const next = !prev || incoming.version >= prev.version ? incoming : prev;
+      baseRef.current = next;
+      return next;
+    });
     setNow(Date.now());
   }, []);
 
@@ -828,6 +899,7 @@ export function useCatGame(
         storageRef.current = boot.storage;
         setMode(boot.storage.mode);
         setFallbackReason(boot.fallbackReason);
+        baseRef.current = boot.state;
         setBase(boot.state);
         setLog(sortLog(boot.log));
         setNow(Date.now());
@@ -1019,7 +1091,7 @@ export function useCatGame(
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
   useEffect(() => {
-    if (!live || live.isSleeping || live.isDeceased || live.isPaused || busy) return;
+    if (!live || live.isSleeping || live.isDeceased || live.isPaused || eventPlaying) return;
     const mayChangeRoom = mayChangeRoomRef.current;
     mayChangeRoomRef.current = false;
     const lastRoam = loadLastRoamAt();
@@ -1036,7 +1108,7 @@ export function useCatGame(
         saveCatSpot(nextSpot);
       }
     }
-  }, [now, live, busy, spot]);
+  }, [now, live, eventPlaying, spot]);
 
   // Cancel any open minigame if Oli falls asleep, pauses, or becomes deceased
   useEffect(() => {
@@ -1181,13 +1253,7 @@ export function useCatGame(
     prevSleeping.current = live.isSleeping;
   }, [live, playEvent]);
 
-  const lockFor = (ms: number) => {
-    setBusy(true);
-    window.clearTimeout(busyTimer.current);
-    busyTimer.current = window.setTimeout(() => setBusy(false), ms);
-  };
-
-  /** Optimistically apply locally, then commit with conflict-safe retries. */
+  /** Optimistically apply locally in 0ms, then serialize storage commits so rapid taps never race or flicker. */
   const commit = useCallback(
     async (
       mutator: (b: CatState) => CatState,
@@ -1197,40 +1263,71 @@ export function useCatGame(
       const storage = storageRef.current;
       const actor = player ?? 'You';
       if (!storage) return;
-      setBase((prev) => (prev ? mutator(prev) : prev));
-      setNow(Date.now());
-      try {
-        let activityPayload: { player: string; action_id: string; message: string; device_id: string } | null = null;
-        if (typeof actionIdOrActivity === 'string') {
-          activityPayload = {
-            player: actor,
-            action_id: actionIdOrActivity,
-            message: maybeMessage ?? '',
-            device_id: DEVICE_ID,
-          };
-        } else if (actionIdOrActivity && typeof actionIdOrActivity === 'object') {
-          activityPayload = {
-            player: actor,
-            action_id: actionIdOrActivity.actionId,
-            message: actionIdOrActivity.message,
-            device_id: DEVICE_ID,
-          };
-        }
-        const res = await storage.commit(mutator, activityPayload);
-        acceptState(res.state);
-        if (res.entry) addEntry(res.entry);
-        if (storage.mode === 'supabase') setStatus((s) => (s === 'offline' ? 'live' : s));
-      } catch (err) {
-        console.error('[useCatGame] commit failed', err);
-        noticeRef.current({
-          text: err instanceof Error && err.message.includes('popular') ? err.message : 'Couldn’t save — please try again.',
-          tone: 'warn',
+      if (baseRef.current) {
+        const optimistic = mutator(baseRef.current);
+        baseRef.current = optimistic;
+        setBase(optimistic);
+      } else {
+        setBase((prev) => {
+          const next = prev ? mutator(prev) : prev;
+          baseRef.current = next;
+          return next;
         });
-        const fresh = await storage.refresh();
-        if (fresh) setBase(fresh);
       }
+      setNow(Date.now());
+
+      let activityPayload: { player: string; action_id: string; message: string; device_id: string } | null = null;
+      if (typeof actionIdOrActivity === 'string') {
+        activityPayload = {
+          player: actor,
+          action_id: actionIdOrActivity,
+          message: maybeMessage ?? '',
+          device_id: DEVICE_ID,
+        };
+      } else if (actionIdOrActivity && typeof actionIdOrActivity === 'object') {
+        activityPayload = {
+          player: actor,
+          action_id: actionIdOrActivity.actionId,
+          message: actionIdOrActivity.message,
+          device_id: DEVICE_ID,
+        };
+      }
+
+      const runner = commitRunnerRef.current!;
+      await runner.enqueue(
+        () => storage.commit(mutator, activityPayload),
+        async (outcome, isLastInQueue) => {
+          if (outcome.ok) {
+            const res = outcome.value;
+            if (res.entry) addEntry(res.entry);
+            if (storage.mode === 'supabase') setStatus((s) => (s === 'offline' ? 'live' : s));
+            if (isLastInQueue) {
+              setBase((prev) => {
+                const next = !prev || res.state.version >= prev.version ? res.state : prev;
+                baseRef.current = next;
+                return next;
+              });
+              setNow(Date.now());
+            }
+          } else {
+            const err = outcome.error;
+            console.error('[useCatGame] commit failed', err);
+            noticeRef.current({
+              text: err instanceof Error && err.message.includes('popular') ? err.message : 'Couldn’t save — please try again.',
+              tone: 'warn',
+            });
+            if (isLastInQueue) {
+              const fresh = await storage.refresh();
+              if (fresh) {
+                baseRef.current = fresh;
+                setBase(fresh);
+              }
+            }
+          }
+        },
+      );
     },
-    [player, acceptState, addEntry],
+    [player, addEntry],
   );
 
   // ---------------------------------------------------------------------------
@@ -1283,6 +1380,7 @@ export function useCatGame(
       };
       // Sync the clock so the bubble's countdown starts at the real time left (not a stale tick).
       setNow(spawnedAt);
+      whimRef.current = nextWhim;
       setWhim(nextWhim);
       playSound('meow');
       saveActiveWhim(nextWhim);
@@ -1327,6 +1425,7 @@ export function useCatGame(
     // Check litter box catch-up (only while awake)
     const hoursSinceLitter = Math.max(0, (messClock - effectiveLitterBase) / MS_PER_HOUR);
     if (hoursSinceLitter >= 3.5 && !litterBoxDirty) {
+      litterBoxDirtyRef.current = true;
       setLitterBoxDirty(true);
       saveLitterBoxDirty(true);
       saveLastLitterAt(messClock);
@@ -1367,7 +1466,7 @@ export function useCatGame(
   // Autonomous pass-out nap: if Oli's Energy drops to <= AUTO_NAP_ENERGY (5) while awake, he curls up to nap automatically.
   const autoNappingRef = useRef(false);
   useEffect(() => {
-    if (!live || live.isSleeping || live.isPaused || live.isDeceased || busy || autoNappingRef.current) return;
+    if (!live || live.isSleeping || live.isPaused || live.isDeceased || eventPlaying || autoNappingRef.current) return;
     if (live.energy <= AUTO_NAP_ENERGY) {
       autoNappingRef.current = true;
       saveLastMessAt(Date.now());
@@ -1390,21 +1489,25 @@ export function useCatGame(
         autoNappingRef.current = false;
       });
     }
-  }, [live, busy, player, playEvent, commit]);
+  }, [live, eventPlaying, player, playEvent, commit]);
 
   /** Scoops and cleans Oli’s enclosed corner litter box. */
   const scoopLitterBox = useCallback(() => {
-    if (!base || !live || busy) return;
-    if (live.isDeceased) {
+    const nowMs = Date.now();
+    const currentBase = baseRef.current ?? base;
+    const currentLive = currentBase ? computeLiveStats(currentBase, nowMs) : live;
+    if (!currentBase || !currentLive) return;
+    if (currentLive.isDeceased) {
       noticeRef.current({ text: '💔 Oli needs emergency revival first.', tone: 'warn' });
       vibrate([20, 40, 20]);
       return;
     }
-    if (live.isPaused) {
+    if (currentLive.isPaused) {
       triggerRefusal('✈️ Care clock is paused. Resume in Menu or header.');
       return;
     }
-    if (!litterBoxDirty) {
+    if (!litterBoxDirtyRef.current) {
+      if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current.scoop_litter, nowMs)) return;
       noticeRef.current({
         text: '✨ Litter box is already clean.',
         tone: 'info',
@@ -1414,12 +1517,14 @@ export function useCatGame(
     }
 
     const scoopAction = actionById('scoop_mess')!;
+    litterBoxDirtyRef.current = false;
     setLitterBoxDirty(false);
     saveLitterBoxDirty(false);
-    saveLastLitterAt(Date.now());
+    saveLastLitterAt(nowMs);
+    lastActionSuccessAtRef.current.scoop_litter = nowMs;
+    lastActionSuccessAtRef.current.scoop_mess = nowMs;
 
     vibrate(scoopAction.haptic);
-    lockFor(1000);
     noticeRef.current({
       text: '✨ Litter box scooped clean.',
       tone: 'info',
@@ -1430,11 +1535,11 @@ export function useCatGame(
       remote: false,
       effect: scoopAction.effect,
       particles: scoopAction.particles,
-      animation: live.isSleeping ? 'idle' : scoopAction.animation,
+      animation: currentLive.isSleeping ? 'idle' : scoopAction.animation,
       durationMs: scoopAction.durationMs,
     });
 
-    const willThrive = messes.length === 0 && isThriving(applyEffect(live, scoopAction.effect));
+    const willThrive = messesRef.current.length === 0 && isThriving(applyEffect(currentLive, scoopAction.effect));
     if (willThrive) {
       scheduleDelayed(celebrate, 450);
       handleBadgeUnlocks(trackThriving());
@@ -1445,28 +1550,33 @@ export function useCatGame(
 
     const mutator = (b: CatState): CatState =>
       addGrowthBonus(applyEffect(materialize(b, Date.now()), scoopAction.effect), CARE_ACTION_GROWTH_BONUS);
-    void commit(mutator, scoopAction.id, formatLog(scoopAction.log, live.name));
-  }, [base, live, busy, litterBoxDirty, messes.length, player, playEvent, commit, handleBadgeUnlocks, trackQuest, triggerRefusal, scheduleDelayed]);
+    void commit(mutator, scoopAction.id, formatLog(scoopAction.log, currentLive.name));
+  }, [base, live, player, playEvent, commit, handleBadgeUnlocks, trackQuest, triggerRefusal, scheduleDelayed]);
 
   /** Cleans a specific mess on the rug (by id) or the oldest mess when called from the Care dock. */
   const cleanMess = useCallback(
     (messId?: string) => {
-      if (!base || !live || busy) return;
-      if (live.isDeceased) {
+      const nowMs = Date.now();
+      const currentBase = baseRef.current ?? base;
+      const currentLive = currentBase ? computeLiveStats(currentBase, nowMs) : live;
+      if (!currentBase || !currentLive) return;
+      if (currentLive.isDeceased) {
         noticeRef.current({ text: '💔 Oli needs emergency revival first.', tone: 'warn' });
         vibrate([20, 40, 20]);
         return;
       }
-      if (live.isPaused) {
+      if (currentLive.isPaused) {
         triggerRefusal('✈️ Care clock is paused. Resume in Menu or header.');
         return;
       }
-      const target = messId ? messes.find((m) => m.id === messId) : messes[0];
+      const currentMesses = messesRef.current;
+      const target = messId ? currentMesses.find((m) => m.id === messId) : currentMesses[0];
       if (!target) {
-        if (litterBoxDirty) {
+        if (!messId && litterBoxDirtyRef.current) {
           scoopLitterBox();
           return;
         }
+        if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current.clean_mess, nowMs)) return;
         noticeRef.current({
           text: '✨ Room is already spotless.',
           tone: 'info',
@@ -1476,14 +1586,15 @@ export function useCatGame(
       }
 
       const scoopAction = actionById('scoop_mess')!;
-      const remaining = messes.filter((m) => m.id !== target.id);
+      const remaining = currentMesses.filter((m) => m.id !== target.id);
       messesRef.current = remaining;
       setMesses(remaining);
       saveMesses(remaining);
-      saveLastMessAt(Date.now());
+      saveLastMessAt(nowMs);
+      lastActionSuccessAtRef.current.clean_mess = nowMs;
+      lastActionSuccessAtRef.current.scoop_mess = nowMs;
 
       vibrate(scoopAction.haptic);
-      lockFor(1000);
       noticeRef.current({
         text:
           target.kind === 'fur_clump'
@@ -1497,11 +1608,12 @@ export function useCatGame(
         remote: false,
         effect: scoopAction.effect,
         particles: scoopAction.particles,
-        animation: live.isSleeping ? 'idle' : scoopAction.animation,
+        animation: currentLive.isSleeping ? 'idle' : scoopAction.animation,
         durationMs: scoopAction.durationMs,
       }, target.kind === 'fur_clump' ? 'sweep' : 'wipe');
 
-      const willThrive = remaining.length === 0 && !litterBoxDirty && isThriving(applyEffect(live, scoopAction.effect));
+      const willThrive =
+        remaining.length === 0 && !litterBoxDirtyRef.current && isThriving(applyEffect(currentLive, scoopAction.effect));
       if (willThrive) {
         scheduleDelayed(celebrate, 450);
         handleBadgeUnlocks(trackThriving());
@@ -1512,55 +1624,61 @@ export function useCatGame(
 
       const logMsg =
         target.kind === 'fur_clump'
-          ? `Swept up ${live.name}’s fur tumbleweed`
-          : `Cleaned up ${live.name}’s mess`;
+          ? `Swept up ${currentLive.name}’s fur tumbleweed`
+          : `Cleaned up ${currentLive.name}’s mess`;
       const mutator = (b: CatState): CatState =>
         addGrowthBonus(applyEffect(materialize(b, Date.now()), scoopAction.effect), CARE_ACTION_GROWTH_BONUS);
       void commit(mutator, scoopAction.id, logMsg);
     },
-    [base, live, busy, messes, litterBoxDirty, scoopLitterBox, player, playEvent, commit, handleBadgeUnlocks, trackQuest, triggerRefusal, scheduleDelayed],
+    [base, live, scoopLitterBox, player, playEvent, commit, handleBadgeUnlocks, trackQuest, triggerRefusal, scheduleDelayed],
   );
 
   const perform = useCallback(
     (action: CareAction, minigameHits?: number) => {
-      if (!base || !live || busy) return;
+      const nowMs = Date.now();
+      const currentBase = baseRef.current ?? base;
+      const currentLive = currentBase ? computeLiveStats(currentBase, nowMs) : live;
+      if (!currentBase || !currentLive) return;
 
-      if (live.isDeceased) {
+      if (currentLive.isDeceased) {
         noticeRef.current({ text: '💔 Oli needs emergency revival first.', tone: 'warn' });
         vibrate([20, 40, 20]);
         return;
       }
 
-      if (live.isPaused) {
+      if (currentLive.isPaused) {
         triggerRefusal('✈️ Care clock is paused. Resume in Menu or header.');
         return;
       }
 
       // Life-stage unlock check (Newborn drinks milk & naps; Kitten unlocks simple play; Teen unlocks all)
-      if (!isActionUnlockedForStage(action, live.lifeStage)) {
+      if (!isActionUnlockedForStage(action, currentLive.lifeStage)) {
         const req = action.minStage;
-        if (live.lifeStage === 'newborn' && action.category === 'play') {
+        if (currentLive.lifeStage === 'newborn' && action.category === 'play') {
           triggerRefusal(`🍼 Too tiny for that one — try Peek-a-Boo in Active games!`);
-        } else if (live.lifeStage === 'newborn' && action.category === 'feed') {
+        } else if (currentLive.lifeStage === 'newborn' && action.category === 'feed') {
           triggerRefusal('🍼 Too tiny for solid food — give him warm Kitten Milk!');
         } else if (req) {
-          triggerRefusal(`${STAGE_META[req].emoji} Unlocks when ${live.name} becomes a ${STAGE_META[req].label}!`);
+          triggerRefusal(`${STAGE_META[req].emoji} Unlocks when ${currentLive.name} becomes a ${STAGE_META[req].label}!`);
         } else {
-          triggerRefusal(`✨ ${live.name} has outgrown that!`);
+          triggerRefusal(`✨ ${currentLive.name} has outgrown that!`);
         }
         return;
       }
 
       // Special case: Care -> Scoop Box cleans either the litter box or rug mess
       if (action.id === 'scoop_mess') {
-        if ((litterBoxDirty || messes.length > 0) && isBalconySpot(spot)) {
+        const isLitterDirty = litterBoxDirtyRef.current;
+        const hasMesses = messesRef.current.length > 0;
+        if ((isLitterDirty || hasMesses) && isBalconySpot(spot)) {
           setSpot('rug', true);
         }
-        if (litterBoxDirty) {
+        if (isLitterDirty) {
           scoopLitterBox();
-        } else if (messes.length > 0) {
+        } else if (hasMesses) {
           cleanMess();
         } else {
+          if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current.scoop_mess, nowMs)) return;
           noticeRef.current({
             text: '✨ Litter box and room are already clean.',
             tone: 'info',
@@ -1571,43 +1689,55 @@ export function useCatGame(
       }
 
       // 1. Sleeping check
-      if (action.requiresAwake && live.isSleeping) {
-        noticeRef.current({ text: `Shh… ${live.name} is napping. Wake him in Care.`, tone: 'info' });
+      if (action.requiresAwake && currentLive.isSleeping) {
+        noticeRef.current({ text: `Shh… ${currentLive.name} is napping. Wake him in Care.`, tone: 'info' });
         vibrate(10);
         return;
       }
 
+      const currentTummyAche = tummyAcheUntilRef.current > nowMs;
       // 2. Tummy ache check on food/treats
-      if (tummyAche && action.category === 'feed') {
-        triggerRefusal(`🤢 ${live.name} has a tummy ache! Pet or brush him first.`);
+      if (currentTummyAche && action.category === 'feed') {
+        triggerRefusal(`🤢 ${currentLive.name} has a tummy ache! Pet or brush him first.`);
+        return;
+      }
+
+      // Tiny ghost-touch guard on treats so a single sloppy tap never double-spends a Churu
+      if (
+        action.isTreat &&
+        shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current[action.id], nowMs, TREAT_BOUNCE_MS)
+      ) {
         return;
       }
 
       // 3. Churu Stash check when feeding a Churu Tube
-      if (action.id === 'churu' && churuStash <= 0) {
+      if (action.id === 'churu' && churuStashRef.current <= 0) {
+        if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current.churu, nowMs)) return;
         triggerRefusal('🍬 Out of Churus! Win minigames or cravings to get more.');
         return;
       }
 
       // 4. Fullness check on meals
-      if (action.maxHunger !== undefined && live.hunger >= action.maxHunger) {
+      if (action.maxHunger !== undefined && currentLive.hunger >= action.maxHunger) {
+        if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current[action.id], nowMs)) return;
         triggerRefusal(
-          live.lifeStage === 'newborn'
-            ? `😋 ${live.name}’s tummy is full — try again in a little while.`
-            : `😋 ${live.name} is full — try again later, or give a small treat.`,
+          currentLive.lifeStage === 'newborn'
+            ? `😋 ${currentLive.name}’s tummy is full — try again in a little while.`
+            : `😋 ${currentLive.name} is full — try again later, or give a small treat.`,
         );
         return;
       }
 
       // 5. Hydration check on fountain
-      if (action.maxHydration !== undefined && live.hydration >= action.maxHydration) {
-        triggerRefusal(`💧 ${live.name} isn’t thirsty right now.`);
+      if (action.maxHydration !== undefined && currentLive.hydration >= action.maxHydration) {
+        if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current[action.id], nowMs)) return;
+        triggerRefusal(`💧 ${currentLive.name} isn’t thirsty right now.`);
         return;
       }
 
       // 6. Energy check on play actions
-      if (action.minEnergy !== undefined && live.energy < action.minEnergy) {
-        triggerRefusal(`🥱 ${live.name} is too tired! Let him nap first.`);
+      if (action.minEnergy !== undefined && currentLive.energy < action.minEnergy) {
+        triggerRefusal(`🥱 ${currentLive.name} is too tired! Let him nap first.`);
         return;
       }
 
@@ -1620,7 +1750,7 @@ export function useCatGame(
 
       // When actually executing an active care action, awake Oli trots to the floor of his current scenery
       // (or inside to the living room rug if using the indoor water fountain).
-      if (!live.isSleeping) {
+      if (!currentLive.isSleeping) {
         if (action.id === 'fountain') {
           if (spot !== 'rug') setSpot('rug', true);
         } else if (isBalconySpot(spot)) {
@@ -1631,16 +1761,15 @@ export function useCatGame(
       }
 
       // 7. Overfeeding / Treat-spam check (4th treat in 15m triggers a Tummy Ache + Throw-up!)
-      const nowMs = Date.now();
       if (action.isTreat) {
         const recent = loadRecentTreats(nowMs);
-        if (recent.length >= MAX_TREATS_IN_WINDOW || (live.hunger >= 98 && recent.length >= 2)) {
+        if (recent.length >= MAX_TREATS_IN_WINDOW || (currentLive.hunger >= 98 && recent.length >= 2)) {
           const until = nowMs + TUMMY_ACHE_MS;
+          tummyAcheUntilRef.current = until;
           setTummyAcheUntil(until);
           saveTummyAcheUntil(until);
           spawnMess('vomit');
           const achePenalty: Partial<CatStats> = { happiness: -10, energy: -15, hygiene: -10 };
-          lockFor(1600);
           vibrate([40, 60, 40, 60, 40]);
           noticeRef.current({
             text: isBalconySpot(spot)
@@ -1658,11 +1787,13 @@ export function useCatGame(
             durationMs: 1600,
           });
           const mutator = (b: CatState): CatState => applyEffect(materialize(b, nowMs), achePenalty);
-          void commit(mutator, action.id, formatLog(action.log, live.name));
+          void commit(mutator, action.id, formatLog(action.log, currentLive.name));
           return;
         }
         saveRecentTreats([...recent, nowMs]);
       }
+
+      lastActionSuccessAtRef.current[action.id] = nowMs;
 
       // 8. Spend 1 Churu Tube if using Churu
       if (action.id === 'churu') {
@@ -1670,9 +1801,10 @@ export function useCatGame(
       }
 
       // 9. Check if this action fulfills Oli's active Attention Call / Whim + apply Minigame & Daily Mood bonuses!
-      const matchedWhim = whim && whim.actionId === action.id;
+      const activeWhim = whimRef.current;
+      const matchedWhim = Boolean(activeWhim && activeWhim.actionId === action.id);
       const matchedDailyMood = doesCareActionMatchMood(dailyMood.id, action);
-      const willSootheTummy = tummyAche && Boolean(action.soothesTummy);
+      const willSootheTummy = currentTummyAche && Boolean(action.soothesTummy);
       const finalEffect: Partial<CatStats> = { ...action.effect };
       const mgReward =
         minigameHits !== undefined ? computeMinigameReward(minigameHits, MINIGAME_ROUNDS) : null;
@@ -1744,7 +1876,6 @@ export function useCatGame(
       }
 
       vibrate(action.haptic);
-      lockFor(Math.min(action.durationMs, 1800));
       playEvent({
         actionId: action.id,
         player: player ?? 'You',
@@ -1758,8 +1889,9 @@ export function useCatGame(
         durationMs: action.durationMs,
       });
 
-      const wasThriving = messes.length === 0 && !litterBoxDirty && isThriving(live);
-      const willThrive = messes.length === 0 && !litterBoxDirty && isThriving(applyEffect(live, finalEffect));
+      const roomClean = messesRef.current.length === 0 && !litterBoxDirtyRef.current;
+      const wasThriving = roomClean && isThriving(currentLive);
+      const willThrive = roomClean && isThriving(applyEffect(currentLive, finalEffect));
       if ((!wasThriving && willThrive) || mgReward?.tier === 'perfect') {
         scheduleDelayed(celebrate, 350);
       }
@@ -1791,18 +1923,12 @@ export function useCatGame(
         if (action.calmMinutes) next.calm_until = new Date(t + action.calmMinutes * 60_000).toISOString();
         return next;
       };
-      void commit(mutator, action.id, formatLog(action.log, live.name));
+      void commit(mutator, action.id, formatLog(action.log, currentLive.name));
     },
     [
       base,
       live,
-      busy,
-      tummyAche,
-      churuStash,
-      whim,
       dailyMood,
-      messes.length,
-      litterBoxDirty,
       scoopLitterBox,
       dirtyLitterBox,
       player,
@@ -1826,14 +1952,17 @@ export function useCatGame(
   /** Direct interactive petting on Oli's avatar. Returns true when a pet reaction should show. */
   const petOli = useCallback(
     (zone?: PetZone): boolean => {
-      if (!base || !live || busy) return false;
-      if (live.isDeceased) return false;
-      if (live.isPaused) {
+      const nowMs = Date.now();
+      const currentBase = baseRef.current ?? base;
+      const currentLive = currentBase ? computeLiveStats(currentBase, nowMs) : live;
+      if (!currentBase || !currentLive) return false;
+      if (currentLive.isDeceased) return false;
+      if (currentLive.isPaused) {
         triggerRefusal('✈️ Care clock is paused. Resume in Menu or header.');
         return false;
       }
 
-      if (live.isSleeping) {
+      if (currentLive.isSleeping) {
         vibrate([20, 25, 25]);
         playSound('purr_soft');
         return true;
@@ -1843,9 +1972,8 @@ export function useCatGame(
       const meta = PET_ZONE_META[resolvedZone];
       vibrate(meta.haptic);
 
-      const nowMs = Date.now();
       // If Oli has a tummy ache, gentle rubs soothe it right away!
-      if (tummyAche) {
+      if (tummyAcheUntilRef.current > nowMs) {
         clearTummyAche();
         lastPetRef.current = nowMs;
         const boost: Partial<CatStats> = { happiness: PET_JOY_BOOST };
@@ -1870,13 +1998,14 @@ export function useCatGame(
         if (isBalconySpot(spot)) trackQuest({ type: 'balcony_visit' });
         const mutator = (b: CatState): CatState =>
           withPetCalm(addGrowthBonus(applyEffect(materialize(b, nowMs), boost), CARE_ACTION_GROWTH_BONUS), nowMs);
-        void commit(mutator, PET_ACTION_ID, `Soothed ${live.name}’s tummy with gentle rubs!`);
+        void commit(mutator, PET_ACTION_ID, `Soothed ${currentLive.name}’s tummy with gentle rubs!`);
         return true;
       }
 
       // If Oli's active whim is Chin Scratches, fulfill it immediately even if on pet cooldown!
-      const matchedWhim = whim && whim.actionId === PET_ACTION_ID;
-      if (matchedWhim || (nowMs - lastPetRef.current >= PET_COOLDOWN_MS && !busy)) {
+      const activeWhim = whimRef.current;
+      const matchedWhim = Boolean(activeWhim && activeWhim.actionId === PET_ACTION_ID);
+      if (matchedWhim || nowMs - lastPetRef.current >= PET_COOLDOWN_MS) {
         lastPetRef.current = nowMs;
         const matchedDailyMood = doesPetMatchMood(dailyMood.id, spot);
         const basePetJoy = matchedWhim ? PET_JOY_BOOST * 2 : PET_JOY_BOOST;
@@ -1915,8 +2044,9 @@ export function useCatGame(
           meta.sound,
         );
 
-        const wasThriving = messes.length === 0 && !litterBoxDirty && isThriving(live);
-        const willThrive = messes.length === 0 && !litterBoxDirty && isThriving(applyEffect(live, boost));
+        const roomClean = messesRef.current.length === 0 && !litterBoxDirtyRef.current;
+        const wasThriving = roomClean && isThriving(currentLive);
+        const willThrive = roomClean && isThriving(applyEffect(currentLive, boost));
         if (!wasThriving && willThrive) {
           scheduleDelayed(celebrate, 500);
           handleBadgeUnlocks(trackThriving(nowMs));
@@ -1932,7 +2062,7 @@ export function useCatGame(
           const grown = addGrowthBonus(applyEffect(materialize(b, nowMs), boost), growthBonus);
           return meta.grantsCalm ? withPetCalm(grown, nowMs) : grown;
         };
-        void commit(mutator, PET_ACTION_ID, meta.logPhrase(live.name));
+        void commit(mutator, PET_ACTION_ID, meta.logPhrase(currentLive.name));
       } else {
         // Petted again during Joy cooldown: still play the spot's unique reaction & sound!
         const cooldownSound = resolvedZone === 'chin' ? 'chirp' : meta.sound;
@@ -1958,12 +2088,7 @@ export function useCatGame(
     [
       base,
       live,
-      busy,
-      tummyAche,
-      whim,
       dailyMood,
-      messes.length,
-      litterBoxDirty,
       spot,
       player,
       playEvent,
@@ -2178,36 +2303,43 @@ export function useCatGame(
   }, []);
 
   const toggleSleep = useCallback(() => {
-    if (!live || busy || live.isDeceased) return;
-    if (live.isPaused) {
+    const nowMs = Date.now();
+    if (shouldAbsorbFollowThroughTap(lastActionSuccessAtRef.current[SLEEP_ACTION_ID], nowMs, SLEEP_BOUNCE_MS)) {
+      return;
+    }
+    const currentBase = baseRef.current ?? base;
+    const currentLive = currentBase ? computeLiveStats(currentBase, nowMs) : live;
+    if (!currentLive || currentLive.isDeceased) return;
+    if (currentLive.isPaused) {
       triggerRefusal(`✈️ Care clock is paused. Tap "✈️ Paused" above or open the Menu to resume!`);
       return;
     }
-    const target = !live.isSleeping;
-    const maxSleepEnergy = getMaxSleepEnergy(live.lifeStage);
+    const target = !currentLive.isSleeping;
+    const maxSleepEnergy = getMaxSleepEnergy(currentLive.lifeStage);
 
     // Sleep rules:
     // 1. Cannot force Oli to nap if he's already full of energy
-    if (target && live.energy >= maxSleepEnergy) {
+    if (target && currentLive.energy >= maxSleepEnergy) {
       triggerRefusal(
-        live.lifeStage === 'newborn'
-          ? `🍼 ${live.name} is wide awake right now — play Peek-a-Boo or give him cuddles!`
-          : `⚡ ${live.name} has too much energy to nap! Play with him first.`,
+        currentLive.lifeStage === 'newborn'
+          ? `🍼 ${currentLive.name} is wide awake right now — play Peek-a-Boo or give him cuddles!`
+          : `⚡ ${currentLive.name} has too much energy to nap! Play with him first.`,
       );
       return;
     }
 
     // 2. Cannot wake Oli up if he's still deeply exhausted (< 20)
-    if (!target && live.energy < MIN_WAKE_ENERGY) {
+    if (!target && currentLive.energy < MIN_WAKE_ENERGY) {
       noticeRef.current({
-        text: `😴 Still too tired to wake up (${Math.round(live.energy)}/100 Energy).`,
+        text: `😴 Still too tired to wake up (${Math.round(currentLive.energy)}/100 Energy).`,
         tone: 'warn',
       });
       vibrate([20, 40, 20]);
       return;
     }
 
-    const nowMs = Date.now();
+    lastActionSuccessAtRef.current[SLEEP_ACTION_ID] = nowMs;
+
     const napMoodBonus =
       target &&
       doesNapMatchMood(dailyMood.id) &&
@@ -2227,7 +2359,6 @@ export function useCatGame(
     if (target) {
       setSpot('sofa_bed', true);
     }
-    lockFor(1200);
     playEvent({
       actionId: SLEEP_ACTION_ID,
       player: player ?? 'You',
@@ -2241,9 +2372,9 @@ export function useCatGame(
       ...applyEffect(materialize(b, Date.now()), sleepBoost),
       is_sleeping: target,
     });
-    const message = target ? `Tucked ${live.name} in for a cozy nap` : `Gently woke ${live.name} up from his nap`;
+    const message = target ? `Tucked ${currentLive.name} in for a cozy nap` : `Gently woke ${currentLive.name} up from his nap`;
     void commit(mutator, SLEEP_ACTION_ID, message);
-  }, [live, busy, dailyMood, player, playEvent, commit, triggerRefusal, setSpot]);
+  }, [base, live, dailyMood, player, playEvent, commit, triggerRefusal, setSpot]);
 
   /** Freezes or unfreezes time drift so travel/flights don't cause unintended decay or neglect. */
   const togglePause = useCallback(() => {
@@ -2306,8 +2437,10 @@ export function useCatGame(
       last_updated_at: nowIso,
     });
 
+    messesRef.current = [];
     setMesses([]);
     saveMesses([]);
+    litterBoxDirtyRef.current = false;
     setLitterBoxDirty(false);
     saveLitterBoxDirty(false);
     saveLastMessAt(nowMs);

@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.8.1',
+    date: '2026-12-12',
+    title: 'Snappier Taps & Clearer Fountain 💧',
+    changes: [
+      'Furballs and messes now only appear on clear floor spots, never in front of the water fountain or other tapable items.',
+      'Removed the wait between taps so you can scoop, refill water, and care for Oli back-to-back right away.',
+    ],
+  },
+  {
     version: 'v1.8.0',
     date: '2026-12-07',
     title: 'Daily Moods & Nap Dreams 💭😴',

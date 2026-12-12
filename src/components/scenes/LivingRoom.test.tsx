@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { LivingRoom } from './LivingRoom';
 import { SPOT_HEAD_SVG } from '../../App';
+import { MESS_BUTTON_SIZE_PX, MESS_SLOT_SVG, projectMessSlotToStage } from '../RoomMesses';
 import type { CatSpot } from '../../types';
 
 /**
@@ -477,3 +478,127 @@ describe('LivingRoom — Seasonal Weather & Shop Decor', () => {
     expect(findElements(pumpkinRoom, (el) => el.props?.['data-testid'] === 'living-room-pumpkins').length).toBe(1);
   });
 });
+
+describe('RoomMesses — Non-Tapable Placement (Zero Overlap with Fountain or Interactive Items)', () => {
+  it('places all 3 furball/mess slots strictly outside every interactive SVG touch target and HUD control across mobile and desktop screens', () => {
+    const tree = LivingRoom({
+      fountainBoost: false,
+      activeSpot: 'rug',
+      onTapFountain: () => {},
+      onTapLitterBox: () => {},
+      onSelectSpot: () => {},
+      onPetCat: () => {},
+    }) as AnyElement;
+
+    const interactiveGroups = findElements(tree, (el) => el.props?.role === 'button');
+    expect(interactiveGroups.length).toBeGreaterThanOrEqual(6);
+
+    // Collect absolute SVG touch rects for every interactive item in LivingRoom
+    const svgTargets = interactiveGroups.map((group) => {
+      const label = String(group.props?.['aria-label'] ?? 'unknown');
+      const offset = parseTranslate(group.props?.transform);
+      const rect = findElements(group, (el) => el.type === 'rect' && el.props?.fill === 'transparent')[0];
+      const x1 = offset.x + parseFloat(rect.props.x);
+      const y1 = offset.y + parseFloat(rect.props.y);
+      return {
+        label,
+        x1,
+        y1,
+        x2: x1 + parseFloat(rect.props.width),
+        y2: y1 + parseFloat(rect.props.height),
+      };
+    });
+
+    const viewports = [
+      { name: 'Android narrow (360x800)', width: 360, height: 800, hudH: 124, dockH: 170 },
+      { name: 'iPhone 15 (390x844)', width: 390, height: 844, hudH: 124, dockH: 170 },
+      { name: 'iPhone SE (375x667)', width: 375, height: 667, hudH: 124, dockH: 170 },
+      { name: 'iPhone SE Play tab (375x667)', width: 375, height: 667, hudH: 124, dockH: 198 },
+      { name: 'Desktop frame (440x860)', width: 440, height: 860, hudH: 124, dockH: 170 },
+    ];
+
+    const halfBtn = MESS_BUTTON_SIZE_PX / 2;
+    const slots = [0, 1, 2] as const;
+
+    for (const slot of slots) {
+      const pt = MESS_SLOT_SVG[slot];
+      expect(pt.x).toBeGreaterThanOrEqual(SAFE_MOBILE.minX);
+      expect(pt.x).toBeLessThanOrEqual(SAFE_MOBILE.maxX);
+      expect(pt.y).toBeGreaterThanOrEqual(SAFE_MOBILE.minY);
+      expect(pt.y).toBeLessThanOrEqual(SAFE_MOBILE.maxY);
+    }
+
+    for (const vp of viewports) {
+      const scale = Math.max(vp.width / 400, vp.height / 600);
+      const offsetX = (vp.width - 400 * scale) / 2;
+      const offsetY = (vp.height - 600 * scale) / 2;
+      const stageBottom = vp.height - vp.dockH;
+      const switcherTop = stageBottom - 40;
+      const sceneShift = Math.max(0, Math.round(offsetY + 444 * scale + 6 - switcherTop));
+
+      const hudBoxes = [
+        { label: 'Daily Quests button', x1: 12, y1: stageBottom - 84, x2: 48, y2: stageBottom - 48 },
+        { label: 'Fortune Cookie button', x1: 12, y1: stageBottom - 42, x2: 48, y2: stageBottom - 6 },
+        { label: 'Room Decor button', x1: vp.width - 48, y1: stageBottom - 84, x2: vp.width - 12, y2: stageBottom - 48 },
+        { label: 'Closet button', x1: vp.width - 48, y1: stageBottom - 42, x2: vp.width - 12, y2: stageBottom - 6 },
+        { label: 'Room Switcher pill', x1: vp.width / 2 - 102, y1: switcherTop, x2: vp.width / 2 + 102, y2: stageBottom - 6 },
+      ];
+
+      const projectedBoxes = slots.map((slot) => {
+        const stagePos = projectMessSlotToStage(slot, { width: vp.width, height: vp.height }, sceneShift, vp.hudH);
+        const screenX = stagePos.x;
+        const screenY = stagePos.y + vp.hudH;
+        return {
+          slot,
+          x1: screenX - halfBtn,
+          y1: screenY - halfBtn,
+          x2: screenX + halfBtn,
+          y2: screenY + halfBtn,
+        };
+      });
+
+      for (const mBox of projectedBoxes) {
+        expect(mBox.x1, `Slot ${mBox.slot} left edge on ${vp.name}`).toBeGreaterThanOrEqual(4);
+        expect(mBox.x2, `Slot ${mBox.slot} right edge on ${vp.name}`).toBeLessThanOrEqual(vp.width - 4);
+        expect(mBox.y1, `Slot ${mBox.slot} top edge on ${vp.name}`).toBeGreaterThanOrEqual(vp.hudH + 4);
+        expect(mBox.y2, `Slot ${mBox.slot} bottom edge on ${vp.name}`).toBeLessThanOrEqual(stageBottom - 4);
+
+        for (const target of svgTargets) {
+          const tBox = {
+            x1: target.x1 * scale + offsetX,
+            y1: target.y1 * scale + offsetY - sceneShift,
+            x2: target.x2 * scale + offsetX,
+            y2: target.y2 * scale + offsetY - sceneShift,
+          };
+          const overlaps = mBox.x1 < tBox.x2 && mBox.x2 > tBox.x1 && mBox.y1 < tBox.y2 && mBox.y2 > tBox.y1;
+          expect(overlaps, `Mess slot ${mBox.slot} must NEVER overlap "${target.label}" on ${vp.name}`).toBe(false);
+        }
+
+        for (const hBox of hudBoxes) {
+          const overlaps = mBox.x1 < hBox.x2 && mBox.x2 > hBox.x1 && mBox.y1 < hBox.y2 && mBox.y2 > hBox.y1;
+          expect(overlaps, `Mess slot ${mBox.slot} must NEVER overlap "${hBox.label}" on ${vp.name}`).toBe(false);
+        }
+      }
+
+      // Mess slots must also never overlap each other when all 3 are present
+      for (let i = 0; i < projectedBoxes.length; i++) {
+        for (let j = i + 1; j < projectedBoxes.length; j++) {
+          const a = projectedBoxes[i];
+          const b = projectedBoxes[j];
+          const overlaps = a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+          expect(overlaps, `Mess slots ${a.slot} and ${b.slot} must not overlap on ${vp.name}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('marks decorative outer rug artwork pointer-events-none so outer rug mess spots have nothing tapable underneath', () => {
+    const tree = LivingRoom({ fountainBoost: false, activeSpot: 'window', onSelectSpot: () => {} }) as AnyElement;
+    const rugGroup = findElements(tree, (el) => (el.props?.['aria-label'] || '').toLowerCase().includes('rug'))[0];
+    expect(rugGroup).toBeDefined();
+
+    const nonInteractiveDecor = findElements(rugGroup, (el) => el.type === 'g' && el.props?.pointerEvents === 'none');
+    expect(nonInteractiveDecor.length).toBeGreaterThanOrEqual(1);
+  });
+});
+

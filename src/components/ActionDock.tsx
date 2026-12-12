@@ -80,7 +80,7 @@ export interface ActionDockProps {
   litterBoxDirty?: boolean;
   churuStash: number;
   whimActionId: string | null;
-  busy: boolean;
+  busy?: boolean;
   onAction: (action: CareAction) => void;
   onToggleSleep: () => void;
   /** Dark look for real night-time (follows the clock, not whether Oli is napping). */
@@ -120,7 +120,6 @@ export function ActionDock({
   litterBoxDirty = false,
   churuStash,
   whimActionId,
-  busy,
   onAction,
   onToggleSleep,
   night = false,
@@ -304,7 +303,6 @@ export function ActionDock({
                 key={action.id}
                 type="button"
                 whileTap={{ scale: 0.96 }}
-                disabled={busy}
                 onClick={() => onAction(action)}
                 className={`flex h-full min-w-0 items-center gap-2 rounded-2xl border px-2.5 py-1.5 text-left transition-all ${spanFull(index, cardCount)} ${
                   isUrgentScoop
@@ -353,7 +351,6 @@ export function ActionDock({
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
-              disabled={busy}
               onClick={onToggleSleep}
               className={`flex h-full min-w-0 items-center gap-2 rounded-2xl border px-2.5 py-1.5 text-left transition-all ${spanFull(actions.length, cardCount)} ${
                 napRefusal

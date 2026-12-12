@@ -17,7 +17,13 @@ import {
   pickCandidateWhim,
   REVIVE_ACTION_ID,
 } from '../data/actions';
-import { pickFreeMessSlot, withPetCalm } from '../hooks/useCatGame';
+import {
+  createSerialCommitRunner,
+  MAD_TAP_ABSORB_MS,
+  pickFreeMessSlot,
+  shouldAbsorbFollowThroughTap,
+  withPetCalm,
+} from '../hooks/useCatGame';
 import { normalizeVersion, VERSION_RE } from '../hooks/useVersionCheck';
 import { cleanText, sanitizeActivity, sanitizeCatState } from '../services/catStorage';
 import { evaluateStatThresholds, getNotificationAssetUrls, toAbsoluteNotificationUrl, type AlertedMap } from './notifications';
@@ -580,3 +586,66 @@ describe('Churu economy (points, daily limit) & craving pacing', () => {
     expect(cleanText('Load data:text/html,hi ok', 64)).toBe('Load ok');
   });
 });
+
+describe('Instant Back-to-Back Taps — Serial Commit Queue & Mad-Tap Absorption', () => {
+  it('serializes back-to-back commits in order and only marks the final commit as lastInQueue so meters never flicker backward', async () => {
+    const runner = createSerialCommitRunner();
+    const order: string[] = [];
+    const lastFlags: boolean[] = [];
+
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    expect(runner.hasPending()).toBe(false);
+
+    // Tap 1: Scoop litter box (slow network write)
+    const p1 = runner.enqueue(
+      async () => {
+        order.push('start-scoop');
+        await firstGate;
+        order.push('end-scoop');
+        return { version: 2, hygiene: 75, hydration: 50 };
+      },
+      (res, isLast) => {
+        expect(res.ok).toBe(true);
+        lastFlags.push(isLast);
+      },
+    );
+
+    // Tap 2 (100ms later, while Tap 1 is still in flight!): Refresh water fountain
+    const p2 = runner.enqueue(
+      async () => {
+        order.push('start-fountain');
+        order.push('end-fountain');
+        return { version: 3, hygiene: 75, hydration: 90 };
+      },
+      (res, isLast) => {
+        expect(res.ok).toBe(true);
+        lastFlags.push(isLast);
+      },
+    );
+
+    expect(runner.hasPending()).toBe(true);
+    await Promise.resolve();
+    // Fountain commit must wait until Scoop finishes so versions never collide
+    expect(order).toEqual(['start-scoop']);
+
+    releaseFirst();
+    await Promise.all([p1, p2]);
+
+    expect(runner.hasPending()).toBe(false);
+    expect(order).toEqual(['start-scoop', 'end-scoop', 'start-fountain', 'end-fountain']);
+    // Intermediate commit must NOT overwrite optimistic UI state; only the final commit reconciles!
+    expect(lastFlags).toEqual([false, true]);
+  });
+
+  it('absorbs extra mad-tap follow-through clicks within MAD_TAP_ABSORB_MS while allowing taps afterward', () => {
+    expect(shouldAbsorbFollowThroughTap(undefined, 10_000)).toBe(false);
+    expect(shouldAbsorbFollowThroughTap(10_000, 10_150)).toBe(true);
+    expect(shouldAbsorbFollowThroughTap(10_000, 10_000 + MAD_TAP_ABSORB_MS - 1)).toBe(true);
+    expect(shouldAbsorbFollowThroughTap(10_000, 10_000 + MAD_TAP_ABSORB_MS)).toBe(false);
+  });
+});
+
