@@ -7,6 +7,14 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.8.3',
+    date: '2026-12-23',
+    title: 'Tidier Menu 🧹',
+    changes: [
+      'Removed the feedback card from the Menu.',
+    ],
+  },
+  {
     version: 'v1.8.2',
     date: '2026-12-23',
     title: 'Christmas Polish 🎄',

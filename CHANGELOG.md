@@ -4,6 +4,12 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.3` — 2026-12-23
+### Tidier Menu 🧹
+- Removed the feedback card from the Menu.
+
+---
+
 ## `v1.8.2` — 2026-12-23
 ### Christmas Polish 🎄
 - Fairy String Lights now glow along the windowsill, no longer hidden behind the top bar.

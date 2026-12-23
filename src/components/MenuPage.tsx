@@ -119,8 +119,6 @@ export function MenuPage({
   const [activeTab, setActiveTab] = useState<MenuTab>(initialTab);
   const [editingName, setEditingName] = useState(false);
   const [tempName, setTempName] = useState(playerName);
-  const [copiedDiagnostics, setCopiedDiagnostics] = useState(false);
-  const copyTimerRef = useRef<number | undefined>(undefined);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const closet = useCloset();
@@ -133,7 +131,6 @@ export function MenuPage({
 
   useEffect(
     () => () => {
-      window.clearTimeout(copyTimerRef.current);
       window.clearTimeout(confettiTimerRef.current);
     },
     [],
@@ -201,31 +198,6 @@ export function MenuPage({
     const clean = sanitizePlayerName(tempName) || 'Friend';
     onChangePlayerName?.(clean);
     setEditingName(false);
-  };
-
-  const handleCopyDiagnostics = async () => {
-    const statsSummary = STAT_KEYS.map((k) => `${k}: ${Math.round(live[k])}`).join(', ');
-    const pushDiag = notifPrefs.enabled
-      ? `${pushStatus.state}${pushStatus.reason ? ` (${pushStatus.reason})` : ''}`
-      : 'muted';
-    const text = `Ravioli ${APP_VERSION}
-Caretaker: ${playerName}
-Cat: Oli (Stage: ${stageMeta.label}, Lives: ${live.livesLeft}/9, Paused: ${live.isPaused ? 'Yes' : 'No'})
-Stats: ${statsSummary}
-Medals: ${medals.total}/${maxMedals} (${medals.gold}🥇 ${medals.silver}🥈 ${medals.bronze}🥉)
-Alerts: ${pushDiag}
-Time: ${new Date().toISOString()}`;
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedDiagnostics(true);
-        window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = window.setTimeout(() => setCopiedDiagnostics(false), 2500);
-      }
-    } catch {
-      /* clipboard unavailable or denied */
-    }
   };
 
   const handleResetGame = () => {
@@ -584,38 +556,6 @@ Time: ${new Date().toISOString()}`;
                     </div>
                   );
                 })}
-              </div>
-            </div>
-
-            {/* Beta Feedback Card */}
-            <div className="rounded-2xl border border-amber-900/10 bg-white p-3.5 shadow-2xs">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sm">
-                  💬
-                </span>
-                <div>
-                  <h3 className="font-display text-xs font-bold text-amber-950">Beta Feedback</h3>
-                  <p className="text-[11px] font-medium text-amber-900/75">
-                    Share thoughts, bugs, or ideas with the creator.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-3 flex items-center gap-2">
-                <a
-                  href="mailto:nikwakwa@gmail.com?subject=Ravioli%20Beta%20Feedback&body=Hi!%0A%0AHere%20is%20my%20feedback%20for%20Ravioli:%0A%0A"
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-amber-950 shadow-xs hover:bg-amber-400 active:scale-95"
-                >
-                  <span>✉️ Email Feedback</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyDiagnostics()}
-                  className="flex items-center gap-1 rounded-xl border border-amber-900/15 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100/50 active:scale-95"
-                  title="Copy game version and stats to clipboard"
-                >
-                  <span>{copiedDiagnostics ? '✓ Copied!' : '📋 Copy Info'}</span>
-                </button>
               </div>
             </div>
 
