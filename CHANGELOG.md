@@ -4,6 +4,14 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.2` — 2026-12-23
+### Christmas Polish 🎄
+- Fairy String Lights now glow along the windowsill, no longer hidden behind the top bar.
+- Oli’s growth stage is no longer cut off on smaller phones.
+- iPhone players now see how to add Oli to the Home Screen before starting.
+
+---
+
 ## `v1.8.1` — 2026-12-12
 ### Snappier Taps & Clearer Fountain 💧
 - Furballs and messes now only appear on clear floor spots, never in front of the water fountain or other tapable items.

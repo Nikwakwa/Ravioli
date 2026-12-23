@@ -62,7 +62,7 @@ export const DECOR_ITEMS: DecorItem[] = [
     emoji: '✨',
     slot: 'window_lights',
     group: 'living_room',
-    hint: 'Warm glow over window',
+    hint: 'Warm glow on windowsill',
     price: 4,
   },
   {

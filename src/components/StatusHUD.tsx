@@ -133,13 +133,15 @@ export function StatusHUD({
               <span className="font-display text-sm font-bold">{live.name}</span>
               <span
                 title={stageMeta.fullName}
-                className={`truncate rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
                   night
                     ? 'bg-amber-400/20 text-amber-200'
                     : 'bg-amber-500/15 text-amber-900'
                 }`}
               >
-                {stageMeta.emoji} {stageMeta.label}
+                {/* Narrow phones show just the emoji (the growth bar below spells the stage out) */}
+                {stageMeta.emoji}
+                <span className="sr-only min-[410px]:not-sr-only"> {stageMeta.label}</span>
               </span>
             </div>
             {live.isPaused ? (
@@ -330,7 +332,7 @@ export function StatusHUD({
             title={`Growing into ${nextStageMeta.fullName}: ${growthPct}% (${formatRemainingGrowth(live.hoursToNextStage)})`}
           >
             <span className={`shrink-0 text-[10px] font-extrabold leading-none ${night ? 'text-amber-200' : 'text-amber-900'}`}>
-              {stageMeta.emoji} → {nextStageMeta.emoji} {nextStageMeta.label}
+              {stageMeta.emoji} {stageMeta.label} → {nextStageMeta.emoji} {nextStageMeta.label}
             </span>
             <div
               className={`h-1.5 flex-1 overflow-hidden rounded-full ${

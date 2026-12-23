@@ -4,6 +4,7 @@ import { CatAvatar } from './CatAvatar';
 import { playSound } from '../utils/sound';
 import { vibrate } from '../utils/feedback';
 import { sanitizePlayerName } from '../utils/player';
+import { isIosDevice, isStandalonePwa } from '../utils/pushSync';
 
 export interface OnboardingModalProps {
   initialName: string;
@@ -52,6 +53,16 @@ export function OnboardingModal({ initialName, lifeStage = 'newborn', onComplete
               : 'Meet Oli, your cozy virtual ginger cat.'}
           </p>
         </div>
+
+        {/* iPhone keeps Safari and Home Screen saves apart, so a game started here would not carry over */}
+        {isIosDevice() && !isStandalonePwa() && (
+          <div className="mt-3 rounded-2xl border border-sky-400/35 bg-sky-50 p-2.5 text-left leading-tight text-sky-950">
+            <p className="font-display text-xs font-bold">📱 On iPhone? Add Oli first</p>
+            <p className="mt-0.5 text-[11px] font-medium text-sky-900/85">
+              Tap Share, then “Add to Home Screen”, and open Oli from there. A game started in the browser won’t move over.
+            </p>
+          </div>
+        )}
 
         {/* 3 Quick Gameplay Cards */}
         <div className="mt-4 flex flex-col gap-2">

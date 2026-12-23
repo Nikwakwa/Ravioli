@@ -424,30 +424,6 @@ export function LivingRoom({
         <line x1="119" y1="106" x2="225" y2="106" stroke={isNight ? '#b0acc2' : isSunset ? '#e5d7ca' : '#e2ded4'} strokeWidth="1" />
         <line x1="119" y1="113" x2="225" y2="113" stroke={isNight ? '#b0acc2' : isSunset ? '#e5d7ca' : '#e2ded4'} strokeWidth="1" />
 
-        {/* Cozy warm fairy string lights draped above the window */}
-        {hasFairyLights && (
-          <g pointerEvents="none" data-testid="living-room-fairy-lights">
-            <path d="M120 120 Q146 127 172 120 Q198 127 224 120" stroke="#78716c" strokeWidth="0.9" fill="none" opacity="0.7" />
-            {[
-              { x: 130, y: 123, c: '#fde047' },
-              { x: 146, y: 124.2, c: '#fb923c' },
-              { x: 162, y: 122, c: '#fef08a' },
-              { x: 180, y: 122, c: '#fb923c' },
-              { x: 196, y: 124.2, c: '#fde047' },
-              { x: 212, y: 123, c: '#fef08a' },
-            ].map((bulb, i) => (
-              <motion.g
-                key={`win-bulb-${i}`}
-                animate={{ opacity: [0.55, 1, 0.55] }}
-                transition={{ duration: 1.8, delay: i * 0.25, repeat: Infinity, ease: 'easeInOut' }}
-              >
-                <circle cx={bulb.x} cy={bulb.y} r={isNight ? 5 : 3.2} fill={bulb.c} opacity={isNight ? 0.4 : 0.24} />
-                <circle cx={bulb.x} cy={bulb.y} r={1.8} fill={bulb.c} />
-              </motion.g>
-            ))}
-          </g>
-        )}
-
         {/* White windowsill (Spot: 'window') */}
         <g
           onClick={() => (activeSpot === 'window' ? onPetCat?.() : onSelectSpot?.('window'))}
@@ -543,6 +519,33 @@ export function LivingRoom({
         {/* Radiator thermostat valve on right */}
         <circle cx="221" cy="240" r="4.5" fill="#f0eee9" stroke="#bab5a9" strokeWidth="1" />
         <circle cx="221" cy="240" r="2" fill="#9c988e" />
+
+        {/* Cozy warm fairy lights draped along the windowsill (the top bar covers the window's upper half) */}
+        {hasFairyLights && (
+          <g pointerEvents="none" data-testid="living-room-fairy-lights">
+            <path d="M116 223 Q135 235 153.5 224 Q172 235 190.5 224 Q209 235 228 223" stroke="#78716c" strokeWidth="0.9" fill="none" opacity="0.7" />
+            {[
+              { x: 125, y: 227.5, c: '#fde047' },
+              { x: 135, y: 229.2, c: '#fb923c' },
+              { x: 145, y: 227.7, c: '#fef08a' },
+              { x: 162, y: 227.7, c: '#fb923c' },
+              { x: 172, y: 229.5, c: '#fde047' },
+              { x: 182, y: 227.7, c: '#fef08a' },
+              { x: 199, y: 227.7, c: '#fde047' },
+              { x: 209, y: 229.2, c: '#fb923c' },
+              { x: 219, y: 227.5, c: '#fef08a' },
+            ].map((bulb, i) => (
+              <motion.g
+                key={`win-bulb-${i}`}
+                animate={{ opacity: [0.55, 1, 0.55] }}
+                transition={{ duration: 1.8, delay: i * 0.25, repeat: Infinity, ease: 'easeInOut' }}
+              >
+                <circle cx={bulb.x} cy={bulb.y} r={isNight ? 5 : 3.2} fill={bulb.c} opacity={isNight ? 0.4 : 0.24} />
+                <circle cx={bulb.x} cy={bulb.y} r={1.8} fill={bulb.c} />
+              </motion.g>
+            ))}
+          </g>
+        )}
       </g>
 
       {/* Sunbeams streaming into the room through the window + slow floating dust motes */}

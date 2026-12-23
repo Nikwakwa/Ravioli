@@ -7,6 +7,16 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.8.2',
+    date: '2026-12-23',
+    title: 'Christmas Polish 🎄',
+    changes: [
+      'Fairy String Lights now glow along the windowsill, no longer hidden behind the top bar.',
+      'Oli’s growth stage is no longer cut off on smaller phones.',
+      'iPhone players now see how to add Oli to the Home Screen before starting.',
+    ],
+  },
+  {
     version: 'v1.8.1',
     date: '2026-12-12',
     title: 'Snappier Taps & Clearer Fountain 💧',
