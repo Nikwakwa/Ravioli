@@ -76,7 +76,7 @@ export function ClosetDrawer({
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-amber-900/15" />
 
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-20 w-20 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-amber-100/70">
+          <div className="flex h-20 w-20 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-amber-200/55 shadow-inner">
             <CatAvatar mood="happy" animation="idle" animationKey={0} lifeStage={lifeStage} className="h-[76px] w-[70px]" />
           </div>
           <div className="min-w-0 flex-1">
@@ -159,9 +159,10 @@ export function ClosetDrawer({
                       {item.secret && (
                         <span
                           title="Secret Easter egg item"
-                          className="shrink-0 rounded-full bg-amber-400/25 px-1.5 py-0.2 text-[9px] font-black text-amber-900"
+                          aria-label="Secret Easter egg item"
+                          className="shrink-0 rounded-full bg-amber-400/30 px-1 py-0.2 text-[9px] font-black text-amber-900"
                         >
-                          ✨ Secret
+                          ✨
                         </span>
                       )}
                       {item.seasonalTag && (

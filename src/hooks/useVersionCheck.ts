@@ -107,7 +107,11 @@ export function useVersionCheck() {
         // (Workbox's cleanupOutdatedCaches() rotates revisions safely without wiping push-sw.js/icons).
         await Promise.all(
           keys
-            .filter((k) => !keptActivePushSw || !k.startsWith('workbox-precache'))
+            .filter(
+              (k) =>
+                !keptActivePushSw ||
+                (!k.startsWith('workbox-precache') && k !== 'ravioli-bg-state-v1'),
+            )
             .map((k) => caches.delete(k)),
         );
       }

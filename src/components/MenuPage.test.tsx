@@ -187,6 +187,9 @@ describe('MenuPage Server Rendering & Content', () => {
 
     expect(html).toContain('Ravioli App Version');
     expect(html).toContain('Release notes &amp; updates');
+    expect(html).toContain('v1.8.4');
+    expect(html).toContain('whitespace-nowrap');
+    expect(html.toLowerCase()).not.toContain('chef hat');
   });
 
   it('renders both immediate and closed-app test buttons when initialTab is notifications', () => {

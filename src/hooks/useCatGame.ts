@@ -347,6 +347,7 @@ export interface Notice {
   text: string;
   tone: 'info' | 'partner' | 'warn';
   player?: string;
+  kind?: 'spot';
 }
 
 let bootPromise: Promise<StorageBootstrap> | null = null;
@@ -1047,7 +1048,7 @@ export function useCatGame(
           bistro_chair: '🪑 Perched on the sunny bistro table',
           balcony_floor: '☀️ Rolling on the warm balcony tiles (belly up!)',
         };
-        noticeRef.current({ text: lines[target], tone: 'info' });
+        noticeRef.current({ text: lines[target], tone: 'info', kind: 'spot' });
         if (target === 'box') trackQuest({ type: 'box_spot' });
         if (isBalconySpot(target)) trackQuest({ type: 'balcony_visit' });
       }

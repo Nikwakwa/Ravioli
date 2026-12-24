@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.4` — 2026-12-24
+### Windowsill & Bubble Polish 🪟
+- Oli and his speech bubbles now stay clearly visible below the top bar on the windowsill.
+- Aligned floating bubbles above baby Oli’s head and tidied small-screen cards.
+
+---
+
 ## `v1.8.3` — 2026-12-23
 ### Tidier Menu 🧹
 - Removed the feedback card from the Menu.

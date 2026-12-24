@@ -50,7 +50,7 @@ import { BadgeCelebrationModal } from './components/BadgeCelebrationModal';
 import { GrowthCelebrationModal } from './components/GrowthCelebrationModal';
 import { createNapDream, nextDreamDelayMs, type ActiveNapDream } from './utils/napDreams';
 import { hasSeenOnboarding, loadPlayer, markOnboardingSeen, savePlayer } from './utils/player';
-import type { CatSpot, PetZone } from './types';
+import type { CatSpot, LifeStage, PetZone } from './types';
 import { defaultPetZoneForSpot } from './utils/petZones';
 import { playSound } from './utils/sound';
 import {
@@ -102,6 +102,36 @@ export const SPOT_HEAD_SVG: Record<CatSpot, { x: number; y: number }> = {
   bistro_chair: { x: 259, y: 218 },
   balcony_floor: { x: 136, y: 380 },
 };
+
+/** Ground anchor Y (in scene SVG units) where Oli's paws plant on each spot. */
+const SPOT_PAWS_SVG_Y: Record<CatSpot, number> = {
+  rug: 408,
+  sofa_bed: 297,
+  box: 372,
+  window: 218,
+  planter: 320,
+  bistro_chair: 287,
+  balcony_floor: 436,
+};
+
+/** Matches CatAvatar STAGE_VISUALS.scale so bubbles sit right above baby Oli's head too. */
+const STAGE_HEAD_SCALE: Record<LifeStage, number> = {
+  newborn: 0.66,
+  kitten: 0.78,
+  teen: 0.9,
+  adult: 1,
+};
+
+export function getSpotHeadSvg(spot: CatSpot, lifeStage: LifeStage = 'adult'): { x: number; y: number } {
+  const adult = SPOT_HEAD_SVG[spot] ?? SPOT_HEAD_SVG.rug;
+  const s = STAGE_HEAD_SCALE[lifeStage] ?? 1;
+  if (s === 1) return adult;
+  const pawsY = SPOT_PAWS_SVG_Y[spot] ?? SPOT_PAWS_SVG_Y.rug;
+  return {
+    x: adult.x,
+    y: Math.round(pawsY - (pawsY - adult.y) * s),
+  };
+}
 
 /** Lowest point (in scene units) of the foreground rug/fountain or Oli's balcony belly-up roll. */
 const SCENE_FLOOR_FOCUS_Y = { living_room: 444, balcony: 458 } as const;
@@ -179,7 +209,7 @@ export function App() {
   const pushNotice = useCallback((n: Omit<Notice, 'id'>) => {
     setNotice({ ...n, id: ++noticeSeqRef.current });
     window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 3200);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), n.kind === 'spot' ? 2000 : 3200);
   }, []);
 
   const {
@@ -675,18 +705,24 @@ export function App() {
   }, [gameMounted]);
 
   // How far (px) to slide the room up so the lowest spot where Oli lies (rug / sunny balcony tiles)
-  // stays just above the room switcher. Zero on most phones: the room stays full-size and close-up.
+  // stays just above the room switcher — or gently down if Oli is on the windowsill under a tall HUD.
+  const currentLifeStage = live?.lifeStage ?? 'adult';
   const sceneShift = useMemo(() => {
     if (switcherTop === null) return 0;
     const scale = Math.max(containerSize.width / 400, containerSize.height / 600);
     const offsetY = (containerSize.height - 600 * scale) / 2;
+    if (scene === 'living_room' && spot === 'window' && stageTop > 0) {
+      const head = getSpotHeadSvg('window', currentLifeStage);
+      const earTopY = offsetY + (head.y - 8) * scale;
+      return Math.min(0, Math.round(earTopY - (stageTop + 8)));
+    }
     const lowestOliY = scene === 'balcony' ? SCENE_FLOOR_FOCUS_Y.balcony : SCENE_FLOOR_FOCUS_Y.living_room;
     const paws = offsetY + lowestOliY * scale;
     return Math.max(0, Math.round(paws + 6 - switcherTop));
-  }, [scene, containerSize, switcherTop]);
+  }, [scene, spot, currentLifeStage, containerSize, switcherTop, stageTop]);
 
   const targetHeadPos = useMemo(() => {
-    const head = SPOT_HEAD_SVG[spot] ?? SPOT_HEAD_SVG.rug;
+    const head = getSpotHeadSvg(spot, currentLifeStage);
     const scale = Math.max(containerSize.width / 400, containerSize.height / 600);
     const offsetX = (containerSize.width - 400 * scale) / 2;
     const offsetY = (containerSize.height - 600 * scale) / 2;
@@ -694,7 +730,7 @@ export function App() {
       x: head.x * scale + offsetX,
       y: head.y * scale + offsetY - sceneShift - stageTop,
     };
-  }, [spot, containerSize, sceneShift, stageTop]);
+  }, [spot, currentLifeStage, containerSize, sceneShift, stageTop]);
 
   const handleOpenMenu = (tab?: MenuTab, highlightIds?: string[]) => {
     const defaultTab: MenuTab =
@@ -716,6 +752,7 @@ export function App() {
     const t = Date.now();
     if (t - lastPetTapRef.current < PET_TAP_DEDUPE_MS) return;
     lastPetTapRef.current = t;
+    setNotice((cur) => (cur?.kind === 'spot' ? null : cur));
     const resolvedZone = zone ?? defaultPetZoneForSpot(spot);
     if (petOli(resolvedZone)) {
       if (dreamThought) {
@@ -942,6 +979,16 @@ export function App() {
     <div className="flex h-dvh w-full items-center justify-center bg-[#23170f]">
       {/* Mobile portrait frame (full-bleed on phones, phone-sized card on desktop) */}
       <main ref={mainRef} className="safe-shell relative flex h-full w-full max-w-[440px] flex-col justify-between overflow-hidden bg-[#fbe3cb] shadow-2xl">
+        {/* Wall colour behind the top bar when the room slides gently down for windowsill Oli */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 transition-colors duration-500"
+          style={{
+            height: sceneShift < 0 ? -sceneShift + 4 : 0,
+            backgroundColor: isNight ? '#232238' : isSunset ? '#faece3' : '#f7f5f0',
+          }}
+        />
+
         {/* Floor colour behind the care dock, filling the strip uncovered when the room slides up */}
         <div
           aria-hidden="true"
@@ -1087,16 +1134,21 @@ export function App() {
           <div aria-live="polite" className="sr-only">
             {notice?.text ?? ''}
           </div>
+        </div>
 
-          {/* Info / Refusal toast */}
+        {/* Center stage overlay: floating effects, whims, dream bubbles, messes & quick room switcher */}
+        <div ref={stageRef} className="pointer-events-none relative z-10 flex flex-1 items-end justify-center pb-5">
+          {/* Info / Refusal toast — sits at bottom of stage when Oli is up on the windowsill */}
           <AnimatePresence>
             {notice && (
               <motion.div
                 key={notice.id}
-                initial={{ opacity: 0, y: -12, scale: 0.92 }}
+                initial={{ opacity: 0, y: spot === 'window' ? 12 : -12, scale: 0.92 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.92 }}
-                className={`pointer-events-none absolute top-full left-1/2 z-30 mt-2 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl px-3.5 py-2 text-center text-xs font-bold shadow-lg backdrop-blur-md ${
+                exit={{ opacity: 0, y: spot === 'window' ? 10 : -10, scale: 0.92 }}
+                className={`pointer-events-none absolute left-1/2 z-30 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-2xl px-3.5 py-2 text-center text-xs font-bold shadow-lg backdrop-blur-md ${
+                  spot === 'window' ? 'bottom-12' : 'top-2'
+                } ${
                   notice.tone === 'warn'
                     ? 'bg-rose-950/92 text-rose-50'
                     : 'bg-amber-950/90 text-amber-50'
@@ -1106,10 +1158,6 @@ export function App() {
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
-
-        {/* Center stage overlay: floating effects, whims, dream bubbles, messes & quick room switcher */}
-        <div ref={stageRef} className="pointer-events-none relative z-10 flex flex-1 items-end justify-center pb-5">
           <FloatingEffects
             event={event}
             tapHeartKey={tapHeartKey}
@@ -1119,8 +1167,7 @@ export function App() {
             spot={spot}
             lifeStage={live.lifeStage}
             petZone={lastPetZone}
-            // Keep short-lived pet/stat bubbles from sliding under the HUD on short phones
-            targetPos={{ x: targetHeadPos.x, y: Math.max(targetHeadPos.y, 56) }}
+            targetPos={targetHeadPos}
             containerWidth={containerSize.width}
           />
           <WhimBubble
@@ -1413,6 +1460,7 @@ export function App() {
                 playerName={playerName}
                 onChangePlayerName={handleChangePlayerName}
                 onTogglePause={togglePause}
+                onUnlockBadges={handleBadgeUnlocks}
                 availableVersion={availableVersion}
                 reloading={reloading}
                 onApplyUpdate={() => void applyUpdate()}
@@ -1451,7 +1499,7 @@ export function App() {
 
         {/* Animated Badge Celebration Pop-up */}
         <AnimatePresence>
-          {badgeCelebration && !growthCelebration && (
+          {badgeCelebration && !growthCelebration && !menuOpen && (
             <BadgeCelebrationModal
               key={`${badgeCelebration.badge.id}-${badgeCelebration.tier}`}
               unlock={badgeCelebration}

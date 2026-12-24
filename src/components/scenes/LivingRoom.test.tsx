@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
+import { renderToString } from 'react-dom/server';
 import { LivingRoom } from './LivingRoom';
-import { SPOT_HEAD_SVG } from '../../App';
+import { getSpotHeadSvg, SPOT_HEAD_SVG } from '../../App';
+import { FloatingEffects } from '../FloatingEffects';
 import { MESS_BUTTON_SIZE_PX, MESS_SLOT_SVG, projectMessSlotToStage } from '../RoomMesses';
 import type { CatSpot } from '../../types';
 
@@ -396,6 +398,75 @@ describe('App — SPOT_HEAD_SVG Thought Bubble Anchors', () => {
       expect(w1?.key).toBeDefined();
       expect(w1?.key).toBe(w2?.key);
     }
+  });
+
+  it('scales getSpotHeadSvg head anchors down proportionally for newborn, kitten, and teen life stages', () => {
+    const spots: CatSpot[] = ['rug', 'sofa_bed', 'box', 'window', 'planter', 'bistro_chair', 'balcony_floor'];
+    for (const spot of spots) {
+      const newborn = getSpotHeadSvg(spot, 'newborn');
+      const kitten = getSpotHeadSvg(spot, 'kitten');
+      const teen = getSpotHeadSvg(spot, 'teen');
+      const adult = getSpotHeadSvg(spot, 'adult');
+
+      expect(adult).toEqual(SPOT_HEAD_SVG[spot]);
+      expect(newborn.x).toBe(adult.x);
+      expect(newborn.y).toBeGreaterThan(kitten.y);
+      expect(kitten.y).toBeGreaterThan(teen.y);
+      expect(teen.y).toBeGreaterThan(adult.y);
+    }
+  });
+
+  it('expands the windowsill touch target across the full window ledge for easy tapping below the mobile HUD', () => {
+    const tree = LivingRoom({ fountainBoost: false, onSelectSpot: () => {} }) as AnyElement;
+    const sillGroup = findElements(tree, (el) =>
+      String(el.props?.['aria-label'] ?? '').toLowerCase().includes('windowsill'),
+    )[0];
+    expect(sillGroup).toBeDefined();
+
+    const rect = findElements(sillGroup, (el) => el.type === 'rect' && el.props?.fill === 'transparent')[0];
+    expect(rect).toBeDefined();
+    expect(Number(rect.props.width)).toBe(118);
+    expect(Number(rect.props.height)).toBe(104);
+  });
+
+  it('flips FloatingEffects pet speech and stat bubbles below Oli when perched high near the top HUD', () => {
+    const petEvent = {
+      key: 1,
+      actionId: 'pet',
+      player: 'Tester',
+      remote: false,
+      effect: { happiness: 3 },
+      particles: [],
+      animation: 'purring' as const,
+      durationMs: 1200,
+    };
+    const highHtml = renderToString(
+      <FloatingEffects
+        event={petEvent}
+        tapHeartKey={1}
+        mood="happy"
+        targetPos={{ x: 185, y: 24 }}
+        containerWidth={375}
+        spot="window"
+        lifeStage="newborn"
+      />,
+    );
+    expect(highHtml).toContain('rotate(225deg)');
+    expect(highHtml).toContain('top:86px');
+
+    const rugHtml = renderToString(
+      <FloatingEffects
+        event={petEvent}
+        tapHeartKey={1}
+        mood="happy"
+        targetPos={{ x: 188, y: 120 }}
+        containerWidth={375}
+        spot="rug"
+        lifeStage="newborn"
+      />,
+    );
+    expect(rugHtml).toContain('rotate(45deg)');
+    expect(rugHtml).toContain('top:110px');
   });
 });
 

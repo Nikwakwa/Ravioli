@@ -203,9 +203,11 @@ export function FloatingEffects({
   const thoughtTailShift = targetPos
     ? Math.max(-HALF_THOUGHT + 16, Math.min(HALF_THOUGHT - 16, targetPos.x - thoughtX))
     : 0;
+  // When Oli perches up high (e.g. windowsill under the top bar), show his speech & stat bubbles below him.
+  const below = Boolean(targetPos && targetPos.y < 64);
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div className="pointer-events-none absolute inset-0">
       {/* Tap-to-pet or sleep-dream murmur thought bubble */}
       <AnimatePresence>
         {dreamThought ? (
@@ -234,25 +236,33 @@ export function FloatingEffects({
         ) : tapHeartKey > 0 ? (
           <motion.div
             key={`tap-${tapHeartKey}`}
-            initial={{ opacity: 0, y: 12, scale: 0.8 }}
-            animate={{ opacity: [0, 1, 1, 0], y: -18, scale: [0.8, 1.03, 1, 0.96] }}
+            initial={{ opacity: 0, y: below ? -8 : 12, scale: 0.8 }}
+            animate={{ opacity: [0, 1, 1, 0], y: below ? 8 : -18, scale: [0.8, 1.03, 1, 0.96] }}
             transition={{ duration: 1.8, times: [0, 0.15, 0.8, 1], ease: 'easeOut' }}
             style={
               targetPos
-                ? { left: `${thoughtX}px`, top: `${targetPos.y - 10}px` }
+                ? { left: `${thoughtX}px`, top: `${below ? targetPos.y + 62 : targetPos.y - 10}px` }
                 : { left: pos.left, bottom: pos.bottom }
             }
             className={`absolute z-20 flex -translate-x-1/2 flex-col items-center ${
-              targetPos ? '-translate-y-full' : ''
+              targetPos && !below ? '-translate-y-full' : ''
             }`}
           >
+            {below && (
+              <div
+                style={{ transform: `translateX(${thoughtTailShift}px) rotate(225deg)` }}
+                className="-mb-1 h-2 w-2 border-r border-b border-amber-900/10 bg-white/95"
+              />
+            )}
             <div className="rounded-2xl border border-amber-900/10 bg-white/95 px-3 py-1 text-xs font-extrabold whitespace-nowrap text-amber-950 shadow-md">
               {petLine}
             </div>
-            <div
-              style={{ transform: `translateX(${thoughtTailShift}px) rotate(45deg)` }}
-              className="-mt-1 h-2 w-2 border-r border-b border-amber-900/10 bg-white/95"
-            />
+            {!below && (
+              <div
+                style={{ transform: `translateX(${thoughtTailShift}px) rotate(45deg)` }}
+                className="-mt-1 h-2 w-2 border-r border-b border-amber-900/10 bg-white/95"
+              />
+            )}
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -261,12 +271,15 @@ export function FloatingEffects({
       {statBursts.map((burst, burstIdx) => {
         const newerCount = statBursts.length - 1 - burstIdx;
         const liftPx = newerCount * 28;
+        const statTop = targetPos
+          ? (below ? Math.max(targetPos.y + 106, 118) : Math.max(targetPos.y - 12, 74)) - liftPx
+          : 0;
         return (
           <div
             key={`bubbles-${burst.key}`}
             style={
               targetPos
-                ? { left: `${statX}px`, top: `${targetPos.y - 12 - liftPx}px` }
+                ? { left: `${statX}px`, top: `${statTop}px` }
                 : { left: pos.left, bottom: `calc(${pos.bottom} + ${liftPx}px)` }
             }
             className={`absolute z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 transition-[top,bottom] duration-200 ${

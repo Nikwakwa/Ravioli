@@ -42,9 +42,11 @@ import {
   getBadgeLevel,
   getBadgeProgress,
   markBadgesSeen,
+  trackAccessoryDressed,
   useBadges,
+  type BadgeUnlock,
 } from '../utils/badges';
-import { isOwned, unlockSecretAccessory } from '../utils/closet';
+import { getCloset, isOwned, unlockSecretAccessory } from '../utils/closet';
 import { vibrate } from '../utils/feedback';
 import { resetAllGameData, sanitizePlayerName } from '../utils/player';
 import { playSound } from '../utils/sound';
@@ -89,6 +91,7 @@ export interface MenuPageProps {
   playerName?: string;
   onChangePlayerName?: (name: string) => void;
   onTogglePause: () => void;
+  onUnlockBadges?: (unlocks: BadgeUnlock[]) => void;
   availableVersion?: string | null;
   reloading?: boolean;
   onApplyUpdate?: () => void;
@@ -107,6 +110,7 @@ export function MenuPage({
   playerName = 'Friend',
   onChangePlayerName,
   onTogglePause,
+  onUnlockBadges,
   availableVersion,
   reloading,
   onApplyUpdate,
@@ -157,6 +161,8 @@ export function MenuPage({
       setVersionTaps(0);
       if (unlockSecretAccessory('chef_hat')) {
         setJustUnlockedChefHat(true);
+        const unlocks = trackAccessoryDressed(getCloset().owned.length);
+        onUnlockBadges?.(unlocks);
       }
       vibrate([20, 40, 30]);
       playSound('meow');
@@ -379,7 +385,7 @@ export function MenuPage({
             </div>
 
             {/* Growing Up / Life Stages Card */}
-            <div className="rounded-2xl border border-amber-300/60 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/60 p-3 shadow-2xs">
+            <div className="rounded-2xl border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-3 shadow-2xs">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/20 text-xs">
@@ -982,17 +988,19 @@ export function MenuPage({
               {CHANGELOG.map((rel, idx) => (
                 <div key={rel.version} className="rounded-2xl border border-amber-900/8 bg-white p-3.5 shadow-2xs">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-black ${
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[11px] font-black ${
                           idx === 0 ? 'bg-amber-500 text-white' : 'bg-amber-950/8 text-amber-900'
                         }`}
                       >
                         {rel.version}
                       </span>
-                      <h3 className="font-display text-xs font-bold text-amber-950">{rel.title}</h3>
+                      <h3 className="font-display text-xs font-bold leading-snug text-amber-950">{rel.title}</h3>
                     </div>
-                    <span className="text-[10px] font-semibold text-amber-800/60">{rel.date}</span>
+                    <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-amber-800/60">
+                      {rel.date}
+                    </span>
                   </div>
                   <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs font-medium text-amber-900/85">
                     {rel.changes.map((c, i) => (

@@ -93,7 +93,7 @@ export function DailyQuestsModal({
         </div>
 
         {/* Care Streak Banner */}
-        <div className="mb-3.5 rounded-2xl border border-orange-300/60 bg-gradient-to-br from-amber-100/85 via-orange-50 to-amber-50 p-3 shadow-2xs">
+        <div className="mb-3.5 rounded-2xl border border-orange-300 bg-gradient-to-br from-amber-100 via-orange-50 to-amber-50 p-3 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 text-white shadow-sm">

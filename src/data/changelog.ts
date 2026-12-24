@@ -7,6 +7,15 @@ export interface ReleaseEntry {
 
 export const CHANGELOG: ReleaseEntry[] = [
   {
+    version: 'v1.8.4',
+    date: '2026-12-24',
+    title: 'Windowsill & Bubble Polish 🪟',
+    changes: [
+      'Oli and his speech bubbles now stay clearly visible below the top bar on the windowsill.',
+      'Aligned floating bubbles above baby Oli’s head and tidied small-screen cards.',
+    ],
+  },
+  {
     version: 'v1.8.3',
     date: '2026-12-23',
     title: 'Tidier Menu 🧹',

@@ -159,15 +159,15 @@ function ChefHat() {
   return (
     <g>
       {/* Fluffy white toque puffs */}
-      <circle cx={78} cy={22} r={11.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
-      <circle cx={122} cy={22} r={11.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
-      <circle cx={100} cy={14} r={14.5} fill="#fffdf9" stroke="#d8cfc2" strokeWidth={1.1} />
+      <circle cx={78} cy={22} r={11.5} fill="#fffdf9" stroke="#baa994" strokeWidth={1.3} />
+      <circle cx={122} cy={22} r={11.5} fill="#fffdf9" stroke="#baa994" strokeWidth={1.3} />
+      <circle cx={100} cy={14} r={14.5} fill="#fffdf9" stroke="#baa994" strokeWidth={1.3} />
       {/* Fill seam between puffs so the crown reads as one puffy toque */}
       <ellipse cx={100} cy={24} rx={25} ry={11} fill="#fffdf9" />
       {/* Soft top highlight */}
       <path d="M90 7 Q100 3 110 7" stroke="#ffffff" strokeWidth={2.4} fill="none" strokeLinecap="round" opacity={0.9} />
       {/* Gentle chef toque pleat lines */}
-      <g stroke="#e2d7c8" strokeWidth={1.2} fill="none" strokeLinecap="round" opacity={0.85}>
+      <g stroke="#d2c3b0" strokeWidth={1.25} fill="none" strokeLinecap="round" opacity={0.9}>
         <path d="M84 21 Q86 27 87 32" />
         <path d="M100 18 V31" />
         <path d="M116 21 Q114 27 113 32" />
@@ -176,8 +176,8 @@ function ChefHat() {
       <path
         d="M71 31 Q100 25 129 31 L132 42 Q100 35 68 42 Z"
         fill="#fffaf2"
-        stroke="#d8cfc2"
-        strokeWidth={1.1}
+        stroke="#baa994"
+        strokeWidth={1.25}
         strokeLinejoin="round"
       />
       {/* Warm Italian-red trim stripe */}

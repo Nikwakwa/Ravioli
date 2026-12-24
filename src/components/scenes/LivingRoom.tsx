@@ -441,8 +441,8 @@ export function LivingRoom({
           aria-current={activeSpot === 'window' ? 'true' : undefined}
           aria-label={activeSpot === 'window' ? 'Pet Oli on the sunny windowsill' : 'Sunny windowsill (cozy spot)'}
         >
-          {/* Generous touch target */}
-          <rect x="156" y="140" width="76" height="86" fill="transparent" style={{ pointerEvents: 'all' }} />
+          {/* Generous touch target across the full windowsill & lower sill ledge */}
+          <rect x="114" y="140" width="118" height="104" fill="transparent" style={{ pointerEvents: 'all' }} />
 
           {/* Oli perched on the windowsill */}
           {activeSpot === 'window' && (
