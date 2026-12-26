@@ -4,6 +4,13 @@ All updates to **Oli** are listed here.
 
 ---
 
+## `v1.8.5` — 2026-12-26
+### Shop Previews 👀
+- Tap any Closet outfit you can afford to try it on Oli before buying.
+- Preview unlocked Room Decor items right in the Living Room or Balcony before spending Churus.
+
+---
+
 ## `v1.8.4` — 2026-12-24
 ### Windowsill & Bubble Polish 🪟
 - Oli and his speech bubbles now stay clearly visible below the top bar on the windowsill.

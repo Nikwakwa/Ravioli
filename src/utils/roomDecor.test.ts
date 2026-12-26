@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   canAffordDecor,
+  canPreviewDecor,
   DECOR_ITEMS,
   decorById,
   getActiveRoomDecor,
+  getRoomDecorWithPreview,
   hasAffordableDecor,
   isDecorInSeason,
+  resolveDecorPreviewScene,
   sanitizeRoomDecor,
   toggleInRoomDecor,
   withDecorPurchase,
@@ -121,5 +124,37 @@ describe('roomDecor catalog & shop', () => {
       owned: ['fairy_lights'],
       equipped: { window_lights: 'fairy_lights' },
     });
+  });
+
+  it('previews only in-season, unowned decor that the player can afford right now', () => {
+    const withLights: RoomDecorState = {
+      owned: ['fairy_lights'],
+      equipped: { window_lights: 'fairy_lights' },
+    };
+
+    // Affordable & in-season -> previews on top of equipped decor and picks matching scene
+    expect(canPreviewDecor(withLights, terracotta, terracotta.price, XMAS_DATE)).toBe(true);
+    expect(getRoomDecorWithPreview(withLights, 'rug_terracotta', terracotta.price, XMAS_DATE)).toEqual({
+      window_lights: 'fairy_lights',
+      rug: 'rug_terracotta',
+    });
+    expect(resolveDecorPreviewScene(terracotta)).toBe('living_room');
+    expect(resolveDecorPreviewScene(lavender)).toBe('balcony');
+    expect(resolveDecorPreviewScene(xmasTree)).toBe('living_room');
+
+    // Too expensive (locked) -> cannot preview
+    expect(canPreviewDecor(withLights, sage, sage.price - 1, XMAS_DATE)).toBe(false);
+    expect(getRoomDecorWithPreview(withLights, 'rug_sage', sage.price - 1, XMAS_DATE)).toEqual({
+      window_lights: 'fairy_lights',
+    });
+
+    // Out-of-season (locked) -> cannot preview even with plenty of Churus
+    expect(canPreviewDecor(withLights, pumpkins, 99, XMAS_DATE)).toBe(false);
+    expect(getRoomDecorWithPreview(withLights, 'decor_pumpkins', 99, XMAS_DATE)).toEqual({
+      window_lights: 'fairy_lights',
+    });
+
+    // Already owned -> not a shop preview
+    expect(canPreviewDecor(withLights, decorById('fairy_lights')!, 99, XMAS_DATE)).toBe(false);
   });
 });

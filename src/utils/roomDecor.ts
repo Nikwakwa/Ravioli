@@ -188,14 +188,41 @@ export function canAffordDecor(item: DecorItem, churuStash: number): boolean {
   return churuStash >= item.price;
 }
 
+/** True when a decor item is in-season, unowned, and affordable to preview before buying. */
+export function canPreviewDecor(
+  state: RoomDecorState,
+  item: DecorItem,
+  churuStash: number,
+  date: Date = new Date(),
+): boolean {
+  return isDecorInSeason(item, date) && !isDecorOwned(state, item.id) && canAffordDecor(item, churuStash);
+}
+
+/** Returns visible room decor with an optional buyable item overlaid for live room preview. */
+export function getRoomDecorWithPreview(
+  state: RoomDecorState,
+  previewId: DecorId | null | undefined,
+  churuStash: number,
+  date: Date = new Date(),
+): EquippedDecor {
+  const active = getActiveRoomDecor(state.equipped, date);
+  if (!previewId) return active;
+  const item = decorById(previewId);
+  if (!item || !canPreviewDecor(state, item, churuStash, date)) return active;
+  return { ...active, [item.slot]: item.id };
+}
+
+/** Picks the scene where a previewed decor item is visible. */
+export function resolveDecorPreviewScene(item: DecorItem): 'living_room' | 'balcony' {
+  return item.group === 'balcony' ? 'balcony' : 'living_room';
+}
+
 export function hasAffordableDecor(
   state: RoomDecorState,
   churuStash: number,
   date: Date = new Date(),
 ): boolean {
-  return DECOR_ITEMS.some(
-    (d) => isDecorInSeason(d, date) && !isDecorOwned(state, d.id) && canAffordDecor(d, churuStash),
-  );
+  return DECOR_ITEMS.some((d) => canPreviewDecor(state, d, churuStash, date));
 }
 
 /** Equips an in-season decor item (replacing any item in the same slot) or unequips it if already active. */

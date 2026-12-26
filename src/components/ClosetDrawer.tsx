@@ -1,12 +1,14 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X } from 'lucide-react';
+import { ArrowLeft, Check, Eye, X } from 'lucide-react';
 import {
   ACCESSORIES,
-  canAfford,
+  accessoryById,
+  canPreviewAccessory,
   getCloset,
-  getEmptyCloset,
+  getClosetPreview,
   isOwned,
+  setClosetPreview,
   subscribeCloset,
   toggleAccessory,
   type AccessoryId,
@@ -18,7 +20,11 @@ import { AccessoryIcon } from './CatAccessories';
 import { CatAvatar } from './CatAvatar';
 
 export function useCloset(): ClosetState {
-  return useSyncExternalStore(subscribeCloset, getCloset, getEmptyCloset);
+  return useSyncExternalStore(subscribeCloset, getCloset, getCloset);
+}
+
+export function useClosetPreview(): AccessoryId | null {
+  return useSyncExternalStore(subscribeCloset, getClosetPreview, getClosetPreview);
 }
 
 /** Little clothes hanger (the closet button's icon). */
@@ -31,7 +37,7 @@ export function HangerIcon({ className }: { className?: string }) {
   );
 }
 
-/** Bottom drawer where accessories are bought with Churus, put on or taken off. */
+/** Bottom drawer where accessories are previewed, bought with Churus, put on or taken off. */
 export function ClosetDrawer({
   churuStash,
   lifeStage = 'adult',
@@ -49,8 +55,98 @@ export function ClosetDrawer({
   onClose: () => void;
 }) {
   const closet = useCloset();
-  // Buying takes two taps (price, then confirm) so Churus are never spent by accident.
-  const [confirming, setConfirming] = useState<AccessoryId | null>(null);
+  const previewId = useClosetPreview();
+  const [roomView, setRoomView] = useState(false);
+
+  const candidate = previewId ? accessoryById(previewId) : undefined;
+  const previewItem = candidate && canPreviewAccessory(closet, candidate, churuStash) ? candidate : null;
+
+  useEffect(() => {
+    if (previewId && !previewItem) {
+      setClosetPreview(null);
+      setRoomView(false);
+    }
+  }, [previewId, previewItem]);
+
+  useEffect(() => {
+    return () => {
+      setClosetPreview(null);
+    };
+  }, []);
+
+  const handleClose = () => {
+    setClosetPreview(null);
+    setRoomView(false);
+    onClose();
+  };
+
+  if (roomView && previewItem) {
+    return (
+      <div key="closet-room-preview" className="pointer-events-none absolute inset-0 z-50 flex items-end">
+        <motion.div
+          role="dialog"
+          aria-modal="false"
+          aria-label={`Previewing ${previewItem.name}`}
+          initial={{ y: '100%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '100%' }}
+          transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+          className="pointer-events-auto w-full rounded-t-3xl border-t border-amber-900/12 bg-[#fff7ee]/96 px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] text-amber-950 shadow-2xl backdrop-blur-md"
+        >
+          <div className="mb-2.5 flex items-center gap-2.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100/90">
+              <AccessoryIcon id={previewItem.id} className="h-8 w-9" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="shrink-0 rounded-full bg-pink-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-pink-700">
+                  Preview
+                </span>
+                <h2 className="truncate font-display text-sm font-bold">{previewItem.name}</h2>
+              </div>
+              <p className="mt-0.5 truncate text-xs font-semibold text-amber-900/75">
+                Oli is trying this on in the room.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Close closet preview"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-950/8 active:scale-95"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                vibrate(12);
+                playSound('pop');
+                setRoomView(false);
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-2xl bg-amber-950/8 px-3 py-2.5 text-xs font-extrabold text-amber-950 transition-transform active:scale-[0.98]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to closet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onBuy(previewItem.id);
+                setClosetPreview(null);
+                setRoomView(false);
+              }}
+              className="flex items-center justify-center gap-1 rounded-2xl bg-pink-500 px-3 py-2.5 text-xs font-black text-white shadow-sm transition-transform active:scale-[0.98]"
+            >
+              <span>Buy 🍬 {previewItem.price}</span>
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -59,7 +155,7 @@ export function ClosetDrawer({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      onClick={onClose}
+      onClick={handleClose}
       className="absolute inset-0 z-50 flex items-end bg-black/35"
     >
       <motion.div
@@ -76,17 +172,22 @@ export function ClosetDrawer({
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-amber-900/15" />
 
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-20 w-20 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-amber-200/55 shadow-inner">
+          <div className="relative flex h-20 w-20 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-amber-200/55 shadow-inner">
             <CatAvatar mood="happy" animation="idle" animationKey={0} lifeStage={lifeStage} className="h-[76px] w-[70px]" />
+            {previewItem && (
+              <span className="absolute top-1 left-1 rounded-full bg-pink-500 px-1.5 py-0.2 text-[8px] font-black uppercase tracking-wide text-white shadow-xs">
+                Preview
+              </span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-base font-bold">Oli’s Closet</h2>
-            <p className="text-xs font-semibold text-amber-900/75">Buy with Churus, then tap to wear.</p>
+            <p className="text-xs font-semibold text-amber-900/75">Tap what you can buy to try it on first.</p>
             <p className="mt-0.5 text-[11px] font-bold text-pink-700">🍬 {churuStash} to spend</p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             autoFocus
             aria-label="Close closet"
             className="flex h-9 w-9 shrink-0 items-center justify-center self-start rounded-full bg-amber-950/8 active:scale-95"
@@ -95,12 +196,46 @@ export function ClosetDrawer({
           </button>
         </div>
 
+        {previewItem && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-pink-500/35 bg-pink-50 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wide text-pink-700">Trying on</p>
+              <p className="truncate text-xs font-extrabold text-amber-950">{previewItem.name}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate(12);
+                  playSound('pop');
+                  setRoomView(true);
+                }}
+                aria-label={`View ${previewItem.name} in room`}
+                className="flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-extrabold text-amber-950 shadow-2xs ring-1 ring-amber-900/12 active:scale-95"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Room</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onBuy(previewItem.id);
+                  setClosetPreview(null);
+                }}
+                className="rounded-xl bg-pink-500 px-2.5 py-1.5 text-[11px] font-black text-white shadow-xs active:scale-95"
+              >
+                Buy 🍬 {previewItem.price}
+              </button>
+            </div>
+          </div>
+        )}
+
         <ul className="grid grid-cols-2 gap-2">
           {ACCESSORIES.filter((item) => !item.secret || isOwned(closet, item.id)).map((item) => {
             const owned = isOwned(closet, item.id);
             const wearing = closet.outfit[item.slot] === item.id;
-            const affordable = canAfford(item, churuStash);
-            const isConfirming = confirming === item.id;
+            const canPreview = canPreviewAccessory(closet, item, churuStash);
+            const isPreviewing = previewItem?.id === item.id;
             const inSeason = Boolean(
               item.seasonalTag &&
                 ((item.seasonalTag.season && item.seasonalTag.season === season) ||
@@ -108,47 +243,41 @@ export function ClosetDrawer({
             );
             const handleTap = () => {
               if (owned) {
-                setConfirming(null);
+                setClosetPreview(null);
                 vibrate(15);
                 playSound('pop');
                 toggleAccessory(item.id);
                 return;
               }
-              if (!affordable) {
-                setConfirming(null);
+              if (!canPreview) {
                 vibrate([20, 40, 20]);
                 playSound('miss');
                 return;
               }
-              if (!isConfirming) {
-                vibrate(15);
-                playSound('pop');
-                setConfirming(item.id);
-                return;
-              }
-              onBuy(item.id);
-              setConfirming(null);
+              vibrate(15);
+              playSound('pop');
+              setClosetPreview(isPreviewing ? null : item.id, churuStash);
             };
             return (
               <li key={item.id}>
                 <button
                   type="button"
-                  aria-pressed={owned ? wearing : undefined}
-                  aria-disabled={!owned && !affordable}
+                  aria-pressed={owned ? wearing : canPreview ? isPreviewing : undefined}
+                  aria-disabled={!owned && !canPreview}
                   onClick={handleTap}
                   className={`flex w-full items-center gap-2 rounded-2xl border p-2 text-left transition-all active:scale-[0.98] ${
                     wearing
                       ? 'border-emerald-500/60 bg-emerald-50 shadow-xs'
-                      : isConfirming
+                      : isPreviewing
                         ? 'border-pink-500/70 bg-pink-50 shadow-xs'
-                        : owned || affordable
+                        : owned || canPreview
                           ? 'border-amber-900/10 bg-white'
                           : 'border-amber-900/8 bg-amber-950/4'
                   }`}
                 >
                   <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 min-[360px]:h-11 min-[360px]:w-11 ${
-                      owned || affordable ? '' : 'opacity-45 grayscale'
+                      owned || canPreview ? '' : 'opacity-45 grayscale'
                     }`}
                   >
                     <AccessoryIcon id={item.id} className="h-7 w-8 min-[360px]:h-8 min-[360px]:w-9" />
@@ -182,11 +311,12 @@ export function ClosetDrawer({
                       </span>
                     ) : owned ? (
                       <span className="text-[10px] font-bold text-amber-800/70">Tap to wear</span>
-                    ) : isConfirming ? (
-                      <span className="text-[10px] font-black text-pink-700">Tap again to buy</span>
-                    ) : affordable ? (
-                      <span className="inline-block rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-black text-white">
-                        Buy 🍬 {item.price}
+                    ) : isPreviewing ? (
+                      <span className="text-[10px] font-black text-pink-700">Trying on</span>
+                    ) : canPreview ? (
+                      <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                        <Eye className="h-2.5 w-2.5 shrink-0" />
+                        <span>🍬 {item.price}</span>
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-amber-900/55">

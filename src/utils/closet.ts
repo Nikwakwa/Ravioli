@@ -97,6 +97,23 @@ export function canAfford(item: Accessory, churuStash: number): boolean {
   return !item.secret && churuStash >= item.price;
 }
 
+/** True when an accessory is unowned, unlocked, and affordable to preview before buying. */
+export function canPreviewAccessory(state: ClosetState, item: Accessory, churuStash: number): boolean {
+  return !isOwned(state, item.id) && canAfford(item, churuStash);
+}
+
+/** Overlays a transient preview accessory onto Oli's worn outfit only if it can actually be bought. */
+export function getOutfitWithPreview(
+  state: ClosetState,
+  previewId: AccessoryId | null | undefined,
+  churuStash: number,
+): Outfit {
+  if (!previewId) return state.outfit;
+  const item = accessoryById(previewId);
+  if (!item || !canPreviewAccessory(state, item, churuStash)) return state.outfit;
+  return { ...state.outfit, [item.slot]: item.id };
+}
+
 /** True when there is something left to buy that the Churu stash can pay for. */
 export function hasAffordableItem(state: ClosetState, churuStash: number): boolean {
   return ACCESSORIES.some((a) => !isOwned(state, a.id) && canAfford(a, churuStash));
@@ -156,10 +173,28 @@ function load(): ClosetState {
 }
 
 let state: ClosetState = load();
+let previewId: AccessoryId | null = null;
+let displayOutfit: Outfit = state.outfit;
 const listeners = new Set<() => void>();
+
+function refreshDisplayOutfit(): void {
+  if (!previewId) {
+    displayOutfit = state.outfit;
+    return;
+  }
+  const item = accessoryById(previewId);
+  if (!item || isOwned(state, item.id) || item.secret) {
+    previewId = null;
+    displayOutfit = state.outfit;
+    return;
+  }
+  displayOutfit = { ...state.outfit, [item.slot]: item.id };
+}
 
 function commit(next: ClosetState): void {
   state = next;
+  previewId = null;
+  displayOutfit = next.outfit;
   try {
     localStorage.setItem(LS_CLOSET, JSON.stringify(next));
   } catch {
@@ -180,6 +215,39 @@ export function getCloset(): ClosetState {
 
 export function getEmptyCloset(): ClosetState {
   return EMPTY;
+}
+
+export function getEmptyOutfit(): Outfit {
+  return EMPTY.outfit;
+}
+
+/** Returns Oli's currently displayed outfit (worn items plus any active buyable try-on preview). */
+export function getDisplayOutfit(): Outfit {
+  return displayOutfit;
+}
+
+export function getClosetPreview(): AccessoryId | null {
+  return previewId;
+}
+
+/**
+ * Sets or clears a temporary try-on preview (never saved to storage).
+ * Locked items (secret or above `churuStash`) are ignored.
+ */
+export function setClosetPreview(id: AccessoryId | null, churuStash?: number): void {
+  if (id !== null) {
+    const item = accessoryById(id);
+    const allowed =
+      item !== undefined &&
+      (churuStash !== undefined
+        ? canPreviewAccessory(state, item, churuStash)
+        : !isOwned(state, item.id) && !item.secret);
+    if (!allowed) return;
+  }
+  if (id === previewId) return;
+  previewId = id;
+  refreshDisplayOutfit();
+  listeners.forEach((l) => l());
 }
 
 export function toggleAccessory(id: AccessoryId): void {

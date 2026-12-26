@@ -26,9 +26,16 @@ import {
   VISITOR_STAY_MIN_MS,
   type BalconyVisitor,
 } from './utils/balconyVisitors';
-import { hasAffordableItem } from './utils/closet';
+import { hasAffordableItem, setClosetPreview } from './utils/closet';
 import { doesDreamMatchMood } from './utils/dailyMood';
-import { getActiveRoomDecor, hasAffordableDecor } from './utils/roomDecor';
+import {
+  canPreviewDecor,
+  decorById,
+  getRoomDecorWithPreview,
+  hasAffordableDecor,
+  resolveDecorPreviewScene,
+  type DecorId,
+} from './utils/roomDecor';
 import {
   countCompletedQuests,
   getVisibleStreak,
@@ -141,10 +148,31 @@ export function App() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasSeenOnboarding());
   const [menuOpen, setMenuOpen] = useState(false);
   const [closetOpen, setClosetOpen] = useState(false);
-  const closeCloset = useCallback(() => setClosetOpen(false), []);
+  const closeCloset = useCallback(() => {
+    setClosetPreview(null);
+    setClosetOpen(false);
+  }, []);
   const closet = useCloset();
   const [decorOpen, setDecorOpen] = useState(false);
-  const closeDecor = useCallback(() => setDecorOpen(false), []);
+  const [decorPreviewId, setDecorPreviewId] = useState<DecorId | null>(null);
+  const [decorPreviewScene, setDecorPreviewScene] = useState<'living_room' | 'balcony' | null>(null);
+  const closeDecor = useCallback(() => {
+    setDecorPreviewId(null);
+    setDecorPreviewScene(null);
+    setDecorOpen(false);
+  }, []);
+  const handleDecorPreviewChange = useCallback(
+    (id: DecorId | null, targetScene?: 'living_room' | 'balcony') => {
+      setDecorPreviewId(id);
+      if (!id) {
+        setDecorPreviewScene(null);
+        return;
+      }
+      const item = decorById(id);
+      setDecorPreviewScene(targetScene ?? (item ? resolveDecorPreviewScene(item) : null));
+    },
+    [],
+  );
   const roomDecor = useRoomDecor();
   const [fortuneOpen, setFortuneOpen] = useState(false);
   const fortune = useFortune();
@@ -281,9 +309,9 @@ export function App() {
       } else if (fortuneOpen) {
         setFortuneOpen(false);
       } else if (decorOpen) {
-        setDecorOpen(false);
+        closeDecor();
       } else if (closetOpen) {
-        setClosetOpen(false);
+        closeCloset();
       } else if (menuOpen) {
         setMenuOpen(false);
       }
@@ -299,7 +327,9 @@ export function App() {
     questsOpen,
     fortuneOpen,
     decorOpen,
+    closeDecor,
     closetOpen,
+    closeCloset,
     menuOpen,
   ]);
 
@@ -310,7 +340,18 @@ export function App() {
   const isRaining = isRainingNow(luxData, now);
   const currentSeason = resolveSeason(nowDate);
   const seasonalWeather = resolveSeasonalWeather(luxData, nowDate);
-  const activeRoomDecor = getActiveRoomDecor(roomDecor.equipped, nowDate);
+  const activeRoomDecor = getRoomDecorWithPreview(
+    roomDecor,
+    decorOpen ? decorPreviewId : null,
+    churuStash,
+    nowDate,
+  );
+  const previewDecorItem =
+    decorOpen && decorPreviewId ? decorById(decorPreviewId) ?? null : null;
+  const isPreviewingDecor = Boolean(
+    previewDecorItem && canPreviewDecor(roomDecor, previewDecorItem, churuStash, nowDate),
+  );
+  const visibleScene = isPreviewingDecor && decorPreviewScene ? decorPreviewScene : scene;
   // Light follows the real clock in Luxembourg only. A daytime nap stays in daylight.
   const isNight = effectiveTime === 'night';
   const isSunset = effectiveTime === 'sunset';
@@ -711,15 +752,16 @@ export function App() {
     if (switcherTop === null) return 0;
     const scale = Math.max(containerSize.width / 400, containerSize.height / 600);
     const offsetY = (containerSize.height - 600 * scale) / 2;
-    if (scene === 'living_room' && spot === 'window' && stageTop > 0) {
+    if (visibleScene === 'living_room' && spot === 'window' && stageTop > 0) {
       const head = getSpotHeadSvg('window', currentLifeStage);
       const earTopY = offsetY + (head.y - 8) * scale;
       return Math.min(0, Math.round(earTopY - (stageTop + 8)));
     }
-    const lowestOliY = scene === 'balcony' ? SCENE_FLOOR_FOCUS_Y.balcony : SCENE_FLOOR_FOCUS_Y.living_room;
+    const lowestOliY =
+      visibleScene === 'balcony' ? SCENE_FLOOR_FOCUS_Y.balcony : SCENE_FLOOR_FOCUS_Y.living_room;
     const paws = offsetY + lowestOliY * scale;
     return Math.max(0, Math.round(paws + 6 - switcherTop));
-  }, [scene, spot, currentLifeStage, containerSize, switcherTop, stageTop]);
+  }, [visibleScene, spot, currentLifeStage, containerSize, switcherTop, stageTop]);
 
   const targetHeadPos = useMemo(() => {
     const head = getSpotHeadSvg(spot, currentLifeStage);
@@ -996,14 +1038,14 @@ export function App() {
           style={{
             height: sceneShift > 0 ? sceneShift + 4 : 0,
             backgroundColor: isNight
-              ? scene === 'balcony'
+              ? visibleScene === 'balcony'
                 ? '#1c1b26'
                 : '#272233'
               : isSunset
-                ? scene === 'balcony'
+                ? visibleScene === 'balcony'
                   ? '#9e796e'
                   : '#b88975'
-                : scene === 'balcony'
+                : visibleScene === 'balcony'
                   ? '#c9b9a2'
                   : '#e4d6c1',
           }}
@@ -1015,7 +1057,7 @@ export function App() {
           style={{ top: -sceneShift, height: containerSize.height }}
         >
           <AnimatePresence mode="sync" initial={false}>
-            {scene === 'balcony' ? (
+            {visibleScene === 'balcony' ? (
               <motion.div
                 key="scene-balcony"
                 initial={{ opacity: 0 }}
@@ -1096,7 +1138,7 @@ export function App() {
             litterBoxDirty={litterBoxDirty}
             churuStash={churuStash}
             churuPoints={churuProgress.points}
-            onBalcony={scene === 'balcony'}
+            onBalcony={visibleScene === 'balcony'}
             onOpenMenu={() => handleOpenMenu()}
             onOpenPause={() => handleOpenMenu('pause')}
             hasUpdate={Boolean(availableVersion)}
@@ -1158,35 +1200,39 @@ export function App() {
               </motion.div>
             )}
           </AnimatePresence>
-          <FloatingEffects
-            event={event}
-            tapHeartKey={tapHeartKey}
-            mood={mood}
-            dailyMoodId={dailyMood.id}
-            dreamThought={dreamThought}
-            spot={spot}
-            lifeStage={live.lifeStage}
-            petZone={lastPetZone}
-            targetPos={targetHeadPos}
-            containerWidth={containerSize.width}
-          />
-          <WhimBubble
-            whim={whim}
-            now={now}
-            onFulfill={fulfillWhim}
-            spot={spot}
-            targetPos={targetHeadPos}
-            containerWidth={containerSize.width}
-          />
-          <DreamBubble
-            dream={activeDream}
-            onPop={handlePopDream}
-            targetPos={targetHeadPos}
-            containerWidth={containerSize.width}
-            bonusMoodActive={doesDreamMatchMood(dailyMood.id)}
-            isNight={isNight}
-          />
-          {scene === 'living_room' && (
+          {visibleScene === scene && (
+            <>
+              <FloatingEffects
+                event={event}
+                tapHeartKey={tapHeartKey}
+                mood={mood}
+                dailyMoodId={dailyMood.id}
+                dreamThought={dreamThought}
+                spot={spot}
+                lifeStage={live.lifeStage}
+                petZone={lastPetZone}
+                targetPos={targetHeadPos}
+                containerWidth={containerSize.width}
+              />
+              <WhimBubble
+                whim={whim}
+                now={now}
+                onFulfill={fulfillWhim}
+                spot={spot}
+                targetPos={targetHeadPos}
+                containerWidth={containerSize.width}
+              />
+              <DreamBubble
+                dream={activeDream}
+                onPop={handlePopDream}
+                targetPos={targetHeadPos}
+                containerWidth={containerSize.width}
+                bonusMoodActive={doesDreamMatchMood(dailyMood.id)}
+                isNight={isNight}
+              />
+            </>
+          )}
+          {visibleScene === 'living_room' && (
             <RoomMesses
               messes={messes}
               onClean={cleanMess}
@@ -1394,6 +1440,9 @@ export function App() {
             <RoomDecorDrawer
               churuStash={churuStash}
               now={nowDate}
+              previewId={decorPreviewId}
+              previewScene={decorPreviewScene ?? undefined}
+              onPreviewChange={handleDecorPreviewChange}
               onBuy={buyRoomDecor}
               onClose={closeDecor}
             />

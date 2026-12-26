@@ -1,9 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import { getCloset, getEmptyCloset, subscribeCloset, type AccessoryId, type Outfit } from '../utils/closet';
+import {
+  getDisplayOutfit,
+  subscribeCloset,
+  type AccessoryId,
+  type Outfit,
+} from '../utils/closet';
 
-/** The outfit Oli is wearing right now (updates live when the closet changes). */
+/** The outfit Oli is wearing right now, including any active try-on preview. */
 export function useOutfit(): Outfit {
-  return useSyncExternalStore(subscribeCloset, getCloset, getEmptyCloset).outfit;
+  return useSyncExternalStore(subscribeCloset, getDisplayOutfit, getDisplayOutfit);
 }
 
 /** Colors of the Fancy Suit (drawn on Oli's body by CatAvatar). */

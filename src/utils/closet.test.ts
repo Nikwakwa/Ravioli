@@ -3,8 +3,13 @@ import {
   ACCESSORIES,
   accessoryById,
   canAfford,
+  canPreviewAccessory,
+  getClosetPreview,
+  getDisplayOutfit,
+  getOutfitWithPreview,
   hasAffordableItem,
   sanitizeCloset,
+  setClosetPreview,
   toggleInOutfit,
   withPurchase,
   type ClosetState,
@@ -95,5 +100,43 @@ describe('closet shop', () => {
     const unlocked = withPurchase(empty, chefHat);
     expect(unlocked).toEqual({ owned: ['chef_hat'], outfit: { head: 'chef_hat' } });
     expect(sanitizeCloset(unlocked)).toEqual(unlocked);
+  });
+
+  it('previews only unowned, unlocked accessories that can actually be bought right now', () => {
+    const chefHat = accessoryById('chef_hat')!;
+    const withBowtie: ClosetState = { owned: ['bowtie'], outfit: { neck: 'bowtie' } };
+
+    // Buyable right now -> can preview, overlaying slot while keeping worn items in other slots
+    expect(canPreviewAccessory(withBowtie, crown, crown.price)).toBe(true);
+    expect(getOutfitWithPreview(withBowtie, 'flower_crown', crown.price)).toEqual({
+      neck: 'bowtie',
+      head: 'flower_crown',
+    });
+
+    // Too expensive (locked) -> cannot preview
+    expect(canPreviewAccessory(withBowtie, suit, suit.price - 1)).toBe(false);
+    expect(getOutfitWithPreview(withBowtie, 'suit', suit.price - 1)).toEqual({ neck: 'bowtie' });
+
+    // Secret locked item -> cannot preview even with lots of Churus
+    expect(canPreviewAccessory(withBowtie, chefHat, 999)).toBe(false);
+    expect(getOutfitWithPreview(withBowtie, 'chef_hat', 999)).toEqual({ neck: 'bowtie' });
+
+    // Already owned -> not a shop preview
+    expect(canPreviewAccessory(withBowtie, bowtie, 99)).toBe(false);
+
+    // Live store preview ignores locked items and clears cleanly
+    setClosetPreview(null);
+    setClosetPreview('suit', 2);
+    expect(getClosetPreview()).toBeNull();
+    setClosetPreview('chef_hat', 999);
+    expect(getClosetPreview()).toBeNull();
+    setClosetPreview('flower_crown', crown.price);
+    expect(getClosetPreview()).toBe('flower_crown');
+    expect(getDisplayOutfit().head).toBe('flower_crown');
+    // Attempting a locked item while previewing keeps the current valid preview untouched
+    setClosetPreview('suit', 2);
+    expect(getClosetPreview()).toBe('flower_crown');
+    setClosetPreview(null);
+    expect(getClosetPreview()).toBeNull();
   });
 });
